@@ -1,0 +1,3312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ApnaBill — GST Billing, Invoicing &amp; Inventory App</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+          colors: {
+            indigoBrand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-anim { animation: fadeSlideUp 0.2s ease-out forwards; }
+    @media print {
+      body * { visibility: hidden; }
+      #printableInvoiceArea, #printableInvoiceArea * { visibility: visible; }
+      #printableInvoiceArea {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        background: white;
+        padding: 20px;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased overflow-x-hidden">
+
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Desktop Sidebar -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-64 bg-slate-900 text-slate-200 shrink-0 border-r border-slate-800">
+      <div class="p-5 flex items-center gap-3 border-b border-slate-800">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-sm shadow-sm">
+          <i data-lucide="receipt-indian-rupee" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="font-extrabold text-white text-base leading-tight truncate">ApnaBill</h1>
+          <p id="sidebarShopName" class="text-xs text-slate-400 truncate">My Business</p>
+        </div>
+      </div>
+
+      <nav id="desktopNav" class="flex-1 p-3 space-y-1">
+        <button type="button" data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          Dashboard
+        </button>
+        <button type="button" data-tab="create" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
+          <i data-lucide="file-plus-2" class="w-4 h-4"></i>
+          Create GST Bill
+        </button>
+        <button type="button" data-tab="invoices" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
+          <i data-lucide="file-text" class="w-4 h-4"></i>
+          All Invoices
+        </button>
+        <button type="button" data-tab="inventory" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
+          <i data-lucide="boxes" class="w-4 h-4"></i>
+          Inventory &amp; Stock
+        </button>
+        <button type="button" data-tab="parties" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition">
+          <i data-lucide="users" class="w-4 h-4"></i>
+          Parties / Khata
+        </button>
+      </nav>
+
+      <div class="p-3 border-t border-slate-800 space-y-1.5">
+        <button id="openBusinessSettingsBtn" type="button" class="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 transition">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+          Business Profile &amp; UPI
+        </button>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="exportBackupBtn" type="button" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            Backup
+          </button>
+          <label class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition cursor-pointer">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            Restore
+            <input id="importBackupInput" type="file" accept="application/json" class="sr-only" />
+          </label>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Top Mobile / Desktop Header -->
+      <header class="sticky top-0 z-20 bg-white border-b border-slate-200 px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <div class="lg:hidden w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="receipt-indian-rupee" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <h2 id="pageTitle" class="text-sm sm:text-lg font-bold text-slate-900 truncate leading-tight">Dashboard</h2>
+            <p id="headerShopSub" class="text-[11px] sm:text-xs text-slate-500 truncate leading-tight">GST Billing &amp; Inventory</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button id="openAuthBtn" type="button" class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap shrink-0">
+            <i data-lucide="user-plus" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-600 shrink-0"></i>
+            <span id="openAuthBtnLabel">Sign Up</span>
+          </button>
+          <button id="mobileSettingsBtn" type="button" class="lg:hidden p-1.5 sm:p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition shrink-0" aria-label="Business Settings">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+          </button>
+          <button id="headerNewBillBtn" type="button" class="inline-flex items-center gap-1 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] sm:text-sm font-semibold shadow-xs transition whitespace-nowrap shrink-0">
+            <i data-lucide="plus" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"></i>
+            <span class="hidden sm:inline">New Bill</span>
+            <span class="sm:hidden">Bill</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Mobile Horizontal Tab Bar -->
+      <div class="lg:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <button type="button" data-tab="dashboard" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition">Dashboard</button>
+        <button type="button" data-tab="create" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition">Create Bill</button>
+        <button type="button" data-tab="invoices" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition">Invoices</button>
+        <button type="button" data-tab="inventory" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition">Inventory</button>
+        <button type="button" data-tab="parties" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition">Parties</button>
+      </div>
+
+      <!-- Content Panels -->
+      <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6">
+        <div id="subStatusBanner" class="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 px-4 py-3 rounded-2xl border border-indigo-200 bg-indigo-50/80 text-slate-800 shadow-sm">
+          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 min-w-0">
+            <span id="subStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-600 text-white whitespace-nowrap shrink-0">5-Day Trial</span>
+            <p id="subStatusText" class="text-xs sm:text-sm font-medium text-slate-700 leading-snug">Checking subscription status...</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="openSubscriptionBtn" type="button" class="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap">Upgrade Pro</button>
+          </div>
+        </div>
+
+        <!-- Front-Page Trial Expired Recharge Notification -->
+        <div id="frontRechargeNotice" class="hidden no-print rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-50 to-orange-50 px-4 py-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+              <i data-lucide="bell-ring" class="w-4 h-4"></i>
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-slate-900">Your 5-Day Free Trial Has Ended</p>
+              <p class="text-xs text-slate-600 mt-0.5">You can still create bills and calculate GST. Recharge now to Print, save Image, or download PDF invoices.</p>
+            </div>
+          </div>
+          <button id="frontRechargeBtn" type="button" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition shrink-0">Recharge Now</button>
+        </div>
+
+        <!-- TAB 1: DASHBOARD -->
+        <section id="tab-dashboard" class="tab-panel space-y-6">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-semibold text-slate-500">Total Sales</p>
+                <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="indian-rupee" class="w-4 h-4"></i></span>
+              </div>
+              <p id="kpiTotalSales" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2">₹0</p>
+              <p class="text-[11px] text-emerald-600 font-medium mt-1">All recorded bills</p>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-semibold text-slate-500">To Collect (Due)</p>
+                <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="clock" class="w-4 h-4"></i></span>
+              </div>
+              <p id="kpiPendingDue" class="text-xl sm:text-2xl font-extrabold text-amber-600 mt-2">₹0</p>
+              <p class="text-[11px] text-slate-500 font-medium mt-1">Unpaid party dues</p>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-semibold text-slate-500">Total Invoices</p>
+                <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center"><i data-lucide="file-text" class="w-4 h-4"></i></span>
+              </div>
+              <p id="kpiInvoiceCount" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2">0</p>
+              <p id="kpiPaidRatio" class="text-[11px] text-slate-500 font-medium mt-1">0 paid</p>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-semibold text-slate-500">Low Stock Items</p>
+                <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center"><i data-lucide="alert-triangle" class="w-4 h-4"></i></span>
+              </div>
+              <p id="kpiLowStock" class="text-xl sm:text-2xl font-extrabold text-rose-600 mt-2">0</p>
+              <p class="text-[11px] text-slate-500 font-medium mt-1">Stock &le; 5 units</p>
+            </div>
+          </div>
+
+          <div class="grid lg:grid-cols-12 gap-6">
+            <!-- Sales Chart -->
+            <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Recent Sales Trend</h3>
+                  <p class="text-xs text-slate-500">Invoice totals by date</p>
+                </div>
+                <span class="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">INR (₹)</span>
+              </div>
+              <div class="relative h-64">
+                <canvas id="salesChart"></canvas>
+              </div>
+            </div>
+
+            <!-- Recent Invoices -->
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 flex flex-col">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-bold text-slate-900">Recent Bills</h3>
+                <button id="dashViewAllInvoicesBtn" type="button" class="text-xs font-semibold text-indigo-600 hover:underline">View All</button>
+              </div>
+              <div id="dashboardRecentInvoices" class="space-y-2.5 flex-1"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: CREATE GST BILL -->
+        <section id="tab-create" class="tab-panel hidden space-y-5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-lg font-bold text-slate-900">Create GST / Cash Invoice</h3>
+                  <span id="liveBillNoBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-600 text-white shadow-xs">Bill #1</span>
+                  <span id="liveSavedCountBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">0 Saved</span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">All bills are auto-saved permanently with sequential bill numbers</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="inline-flex items-center gap-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-xl cursor-pointer">
+                  <input id="billTaxInclusiveToggle" type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500" />
+                  Price With Tax (Inclusive)
+                </label>
+                <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 bg-slate-100 px-3 py-1.5 rounded-xl cursor-pointer">
+                  <input id="billGstToggle" type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500" />
+                  Enable GST Tax
+                </label>
+              </div>
+            </div>
+
+            <!-- Bill Header Fields -->
+            <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              <div>
+                <label for="billPartySelect" class="block text-xs font-semibold text-slate-700 mb-1">Select Party / Customer</label>
+                <select id="billPartySelect" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:border-indigo-500 outline-none"></select>
+              </div>
+              <div>
+                <label for="billCustomerName" class="block text-xs font-semibold text-slate-700 mb-1">Customer Name *</label>
+                <input id="billCustomerName" type="text" placeholder="e.g. Rahul Verma" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-indigo-500 outline-none" />
+              </div>
+              <div>
+                <label for="billCustomerPhone" class="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
+                <input id="billCustomerPhone" type="tel" placeholder="10-digit mobile" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-indigo-500 outline-none" />
+              </div>
+              <div>
+                <label for="billCustomerGstin" class="block text-xs font-semibold text-slate-700 mb-1">Party GSTIN (Optional)</label>
+                <input id="billCustomerGstin" type="text" maxlength="15" placeholder="e.g. 19ABCDE1234F1Z5" class="w-full px-3 py-2 text-sm font-mono uppercase rounded-xl border border-slate-300 focus:border-indigo-500 outline-none" />
+                <p id="billGstinHint" class="hidden text-[11px] mt-1 font-medium"></p>
+              </div>
+              <div>
+                <label for="billDate" class="block text-xs font-semibold text-slate-700 mb-1">Invoice Date</label>
+                <input id="billDate" type="date" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-indigo-500 outline-none" />
+              </div>
+              <div class="sm:col-span-2">
+                <label for="billCustomerAddress" class="block text-xs font-semibold text-slate-700 mb-1">Billing Address / Location</label>
+                <input id="billCustomerAddress" type="text" placeholder="Auto-filled from GST / Party (Shop, Area, City, State, PIN)" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-indigo-500 outline-none" />
+              </div>
+            </div>
+
+            <!-- Items Builder -->
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h4 class="text-sm font-bold text-slate-900">Invoice Items</h4>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="quickAddStockSelect" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white outline-none">
+                    <option value="">+ Pick from Inventory...</option>
+                  </select>
+                  <button id="addBlankRowBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition">
+                    + Custom Row
+                  </button>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-left border-collapse min-w-[680px]">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                      <th class="py-2.5 px-3">Item Name</th>
+                      <th class="py-2.5 px-2 w-24">HSN</th>
+                      <th class="py-2.5 px-2 w-20">Qty</th>
+                      <th id="billRateHeader" class="py-2.5 px-2 w-28">Rate (With Tax)</th>
+                      <th class="py-2.5 px-2 w-20">Disc %</th>
+                      <th class="py-2.5 px-2 w-44">Tax Rate</th>
+                      <th class="py-2.5 px-3 text-right w-28">Amount</th>
+                      <th class="py-2.5 px-2 w-10"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="billItemsBody" class="divide-y divide-slate-100 text-sm"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Payment & Totals -->
+            <div class="grid lg:grid-cols-12 gap-6 pt-2">
+              <div class="lg:col-span-6 space-y-3">
+                <div class="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label for="billStatus" class="block text-xs font-semibold text-slate-700 mb-1">Payment Status</label>
+                    <select id="billStatus" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none">
+                      <option value="Paid">Paid (Full Received)</option>
+                      <option value="Unpaid">Unpaid (Udhaar / Due)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="billPaymentMode" class="block text-xs font-semibold text-slate-700 mb-1">Payment Mode</label>
+                    <select id="billPaymentMode" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none">
+                      <option value="UPI">UPI</option>
+                      <option value="Cash">Cash</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                      <option value="Card">Card</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label for="billNotes" class="block text-xs font-semibold text-slate-700 mb-1">Invoice Notes / Terms</label>
+                  <input id="billNotes" type="text" placeholder="Thank you for shopping with us!" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-indigo-500 outline-none" />
+                </div>
+              </div>
+
+              <div class="lg:col-span-6 bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2 text-sm">
+                <div class="flex justify-between text-slate-600">
+                  <span id="billSubtotalLabel">Tax Exclusive Price * Qty</span>
+                  <span id="billSubtotalText" class="font-semibold text-slate-900">₹0.00</span>
+                </div>
+                <div class="flex justify-between text-slate-600">
+                  <span>Total Discount</span>
+                  <span id="billDiscountText" class="font-semibold text-emerald-600">-₹0.00</span>
+                </div>
+                <div id="billCgstRow" class="flex justify-between text-slate-600">
+                  <span>CGST</span>
+                  <span id="billCgstText" class="font-medium text-slate-900">₹0.00</span>
+                </div>
+                <div id="billSgstRow" class="flex justify-between text-slate-600">
+                  <span>SGST</span>
+                  <span id="billSgstText" class="font-medium text-slate-900">₹0.00</span>
+                </div>
+                <div id="billCessRow" class="hidden flex justify-between text-slate-600">
+                  <span>Cess</span>
+                  <span id="billCessText" class="font-medium text-slate-900">₹0.00</span>
+                </div>
+                <div id="billTotalTaxRow" class="flex justify-between text-slate-700 font-semibold border-t border-slate-200/70 pt-1.5">
+                  <span>Total Tax (GST + Cess)</span>
+                  <span id="billTotalTaxText">₹0.00</span>
+                </div>
+                <div class="flex justify-between text-lg font-extrabold text-slate-900 pt-2 border-t border-slate-200">
+                  <span>Grand Total</span>
+                  <span id="billGrandTotalText">₹0</span>
+                </div>
+                <div class="pt-2 flex flex-wrap gap-2">
+                  <button id="saveInvoiceBtn" type="button" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition shadow-xs">
+                    Save &amp; Print Invoice
+                  </button>
+                  <button id="resetBillFormBtn" type="button" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-sm font-semibold transition">
+                    Clear
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: ALL INVOICES -->
+        <section id="tab-invoices" class="tab-panel hidden space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="relative flex-1 max-w-md">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input id="invoiceSearchInput" type="text" placeholder="Search invoice no. or customer..." class="w-full pl-10 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-indigo-500 outline-none" />
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-inv-filter="All" class="inv-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition">All</button>
+              <button type="button" data-inv-filter="Paid" class="inv-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition">Paid</button>
+              <button type="button" data-inv-filter="Unpaid" class="inv-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition">Unpaid</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[680px]">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase tracking-wider">
+                    <th class="py-3 px-4">Invoice #</th>
+                    <th class="py-3 px-4">Date</th>
+                    <th class="py-3 px-4">Customer</th>
+                    <th class="py-3 px-4">Amount</th>
+                    <th class="py-3 px-4">Status</th>
+                    <th class="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="invoicesTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: INVENTORY -->
+        <section id="tab-inventory" class="tab-panel hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="relative flex-1 max-w-md">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input id="inventorySearchInput" type="text" placeholder="Search items or HSN code..." class="w-full pl-10 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-indigo-500 outline-none" />
+            </div>
+            <button id="openAddItemModalBtn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              Add Item
+            </button>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[680px]">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase tracking-wider">
+                    <th class="py-3 px-4">Item Name</th>
+                    <th class="py-3 px-4">HSN</th>
+                    <th class="py-3 px-4">Sale Price</th>
+                    <th class="py-3 px-4">GST %</th>
+                    <th class="py-3 px-4">Stock Qty</th>
+                    <th class="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="inventoryTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: PARTIES / KHATA -->
+        <section id="tab-parties" class="tab-panel hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="relative flex-1 max-w-md">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input id="partySearchInput" type="text" placeholder="Search party name or phone..." class="w-full pl-10 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:border-indigo-500 outline-none" />
+            </div>
+            <button id="openAddPartyModalBtn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">
+              <i data-lucide="user-plus" class="w-4 h-4"></i>
+              Add Party
+            </button>
+          </div>
+
+          <div id="partiesGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Backdrop -->
+  <div id="modalBackdrop" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs"></div>
+
+  <!-- Modal: Printable GST Invoice Preview -->
+  <div id="invoicePreviewModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print">
+        <h3 class="text-base font-bold text-slate-900">Invoice Preview</h3>
+        <div class="flex items-center gap-2">
+          <a id="previewWhatsappBtn" href="#top" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition" title="Share on WhatsApp">
+            <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
+            <span>WhatsApp</span>
+          </a>
+          <button id="shareInvoiceBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition" title="Share Invoice Image / Details">
+            <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+            <span>Share</span>
+          </button>
+          <button id="printInvoiceBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition" title="Print Invoice">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+            <span>Print</span>
+          </button>
+          <button id="downloadImageBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition" title="Download Invoice Image (PNG)">
+            <i data-lucide="image" class="w-3.5 h-3.5"></i>
+            <span>Image</span>
+          </button>
+          <button id="downloadPdfBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition" title="Download Invoice PDF">
+            <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+            <span>PDF</span>
+          </button>
+          <button id="closeInvoicePreviewBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+      <div id="invoiceThemeBar" class="px-4 py-2 border-b border-slate-200 bg-slate-50 flex items-center gap-1.5 overflow-x-auto no-print">
+        <span class="text-[11px] font-bold text-slate-500 shrink-0 mr-1">Design:</span>
+      </div>
+      <div id="printableInvoiceArea" class="flex-1 overflow-y-auto p-4 sm:p-6 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Add Inventory Item -->
+  <div id="addItemModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Add New Stock Item</h3>
+        <button id="closeAddItemBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="addItemForm" class="space-y-3.5">
+        <div>
+          <label for="newItemName" class="block text-xs font-semibold text-slate-700 mb-1">Item Name *</label>
+          <input id="newItemName" type="text" required placeholder="e.g. Cotton Festive Kurta" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="newItemHsn" class="block text-xs font-semibold text-slate-700 mb-1">HSN Code</label>
+            <input id="newItemHsn" type="text" placeholder="e.g. 6205" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="newItemGst" class="block text-xs font-semibold text-slate-700 mb-1">Tax Rate</label>
+            <select id="newItemGst" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none">
+              <option value="none|0">None</option>
+              <option value="0|0">GST @ 0%</option>
+              <option value="exempt|0">TAX Exempted</option>
+              <option value="0.25|0">GST @ 0.25%</option>
+              <option value="1.5|0">GST @ 1.5%</option>
+              <option value="3|0">GST @ 3%</option>
+              <option value="5|0">GST @ 5%</option>
+              <option value="6|0">GST @ 6%</option>
+              <option value="8.9|0">GST @ 8.9%</option>
+              <option value="12|0">GST @ 12%</option>
+              <option value="13.8|0">GST @ 13.8%</option>
+              <option value="14|12">GST @ 14% + Cess @ 12%</option>
+              <option value="18|0" selected>GST @ 18%</option>
+              <option value="28|0">GST @ 28%</option>
+              <option value="28|5">GST @ 28% + Cess @ 5%</option>
+              <option value="28|36">GST @ 28% + Cess @ 36%</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="newItemPrice" class="block text-xs font-semibold text-slate-700 mb-1">Sale Price (₹) *</label>
+            <input id="newItemPrice" type="number" min="1" required placeholder="999" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="newItemStock" class="block text-xs font-semibold text-slate-700 mb-1">Opening Stock *</label>
+            <input id="newItemStock" type="number" min="0" required value="10" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">
+          Save Item
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add Party -->
+  <div id="addPartyModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Create New Party</h3>
+        <button id="closeAddPartyBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="flex items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 text-xs">
+        <span class="font-semibold text-indigo-800">Autofill PAN, State &amp; details from GSTIN</span>
+        <a href="https://services.gst.gov.in/services/searchtp" target="_blank" rel="noopener noreferrer" class="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-bold hover:bg-indigo-100 transition">GST Portal ↗</a>
+      </div>
+      <form id="addPartyForm" class="space-y-3">
+        <div>
+          <label for="newPartyName" class="block text-xs font-semibold text-slate-700 mb-1">Party / Business Name *</label>
+          <input id="newPartyName" type="text" required placeholder="e.g. ANURAG TRADERS" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="newPartyPhone" class="block text-xs font-semibold text-slate-700 mb-1">Contact Number</label>
+            <input id="newPartyPhone" type="tel" placeholder="10-digit mobile" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="newPartyType" class="block text-xs font-semibold text-slate-700 mb-1">Party Type</label>
+            <select id="newPartyType" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:border-indigo-500">
+              <option value="Customer" selected>Customer</option>
+              <option value="Supplier">Supplier</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="newPartyGstin" class="block text-xs font-semibold text-slate-700 mb-1">GST Number (GSTIN)</label>
+            <div class="flex gap-1.5">
+              <input id="newPartyGstin" type="text" maxlength="15" placeholder="Ex: 19ABCDE1234F1Z5" class="w-full px-3 py-2 text-sm font-mono uppercase rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+              <button id="fetchPartyGstBtn" type="button" class="shrink-0 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition whitespace-nowrap">
+                Fetch
+              </button>
+            </div>
+          </div>
+          <div>
+            <label for="newPartyPan" class="block text-xs font-semibold text-slate-700 mb-1">PAN Number (Auto)</label>
+            <input id="newPartyPan" type="text" maxlength="10" placeholder="Auto-filled from GSTIN" class="w-full px-3.5 py-2 text-sm font-mono uppercase rounded-xl border border-slate-300 bg-slate-50 outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+        <p id="newPartyGstinHint" class="hidden text-[11px] font-medium px-2.5 py-1.5 rounded-lg"></p>
+        <div class="space-y-2">
+          <button id="openEditBillingBtn" type="button" class="w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-indigo-50/60 hover:border-indigo-300 transition text-left">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <i data-lucide="building-2" class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5"></i>
+              <span class="text-xs font-bold text-slate-800 shrink-0">Billing Address</span>
+            </div>
+            <div class="flex items-center gap-1.5 min-w-0 flex-1 justify-end">
+              <span id="billingAddrPreview" class="text-[11px] text-slate-500 text-right truncate">Tap to add / edit</span>
+              <i data-lucide="chevron-right" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+            </div>
+          </button>
+          <button id="openEditShippingBtn" type="button" class="w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-indigo-50/60 hover:border-indigo-300 transition text-left">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <i data-lucide="truck" class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5"></i>
+              <span class="text-xs font-bold text-slate-800 shrink-0">Shipping Address</span>
+            </div>
+            <div class="flex items-center gap-1.5 min-w-0 flex-1 justify-end">
+              <span id="shippingAddrPreview" class="text-[11px] text-slate-500 text-right truncate">Same as Billing</span>
+              <i data-lucide="chevron-right" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+            </div>
+          </button>
+          <textarea id="newPartyBillingAddress" class="hidden"></textarea>
+          <textarea id="newPartyShippingAddress" class="hidden"></textarea>
+          <input id="newPartySameAddress" type="checkbox" checked class="hidden" />
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[11px] text-amber-800">
+          Please verify the GST details at the <a href="https://services.gst.gov.in/services/searchtp" target="_blank" rel="noopener noreferrer" class="font-bold underline">Government GST Portal</a> before proceeding.
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">
+          Save Party
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Billing / Shipping Address (1000407778 style) -->
+  <div id="editPartyAddrModal" class="hidden fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="editAddrModalTitle" class="text-base font-bold text-slate-900">Edit Billing Address</h3>
+        <button id="closeEditAddrBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="space-y-3">
+        <div id="editAddrNameWrap" class="hidden">
+          <label for="editAddrName" class="block text-xs font-semibold text-slate-700 mb-1">Shipping Name</label>
+          <input id="editAddrName" type="text" placeholder="e.g. H.M BOOK DEPOT" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label for="editAddrStreet" class="block text-xs font-semibold text-slate-700 mb-1">Street Address *</label>
+          <input id="editAddrStreet" type="text" placeholder="Shop / Building, Area, Locality" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="editAddrState" class="block text-xs font-semibold text-slate-700 mb-1">State</label>
+            <input id="editAddrState" type="text" placeholder="e.g. West Bengal" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="editAddrPincode" class="block text-xs font-semibold text-slate-700 mb-1">Pincode</label>
+            <input id="editAddrPincode" type="text" maxlength="6" inputmode="numeric" placeholder="e.g. 732209" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+        <div>
+          <label for="editAddrCity" class="block text-xs font-semibold text-slate-700 mb-1">City</label>
+          <input id="editAddrCity" type="text" placeholder="e.g. Malda" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+        </div>
+      </div>
+      <button id="saveEditAddrBtn" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">
+        Save
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal: Business Settings -->
+  <div id="businessSettingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Business Profile &amp; UPI</h3>
+        <button id="closeBusinessSettingsBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="businessSettingsForm" class="space-y-3.5">
+        <div>
+          <label for="bizName" class="block text-xs font-semibold text-slate-700 mb-1">Business Name</label>
+          <input id="bizName" type="text" required class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="bizPhone" class="block text-xs font-semibold text-slate-700 mb-1">Business Phone</label>
+            <input id="bizPhone" type="tel" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="bizGstin" class="block text-xs font-semibold text-slate-700 mb-1">GSTIN</label>
+            <input id="bizGstin" type="text" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 uppercase outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+        <div>
+          <label for="bizAddress" class="block text-xs font-semibold text-slate-700 mb-1">Shop Address</label>
+          <input id="bizAddress" type="text" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label for="bizUpi" class="block text-xs font-semibold text-slate-700 mb-1">Business UPI ID (Shown on Bills)</label>
+          <input id="bizUpi" type="text" placeholder="e.g. yourname@upi" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">
+          Save Business Details
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+  <script>
+    const STORAGE_KEY = 'apnabill_gst_state_v1';
+
+    const DEFAULT_STATE = {
+      business: {
+        name: '',
+        phone: '',
+        gstin: '',
+        address: '',
+        upi: '',
+        gstApiUrl: 'https://apnabills-v2.bikis8031.workers.dev/?gstin={GSTIN}',
+        payApiUrl: 'https://apnabills-app.bikis8031.workers.dev'
+      },
+      inventory: [],
+      parties: [],
+      invoices: []
+    };
+
+    const appState = {
+      activeTab: 'dashboard',
+      invoiceFilter: 'All',
+      invoiceSearch: '',
+      inventorySearch: '',
+      partySearch: '',
+      draftItems: [],
+      data: JSON.parse(JSON.stringify(DEFAULT_STATE))
+    };
+
+    let salesChartInstance = null;
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.business) {
+          if (parsed.business.name === 'BS Fashion Hub' && parsed.business.phone === '9876543210') {
+            parsed.business.name = '';
+            parsed.business.phone = '';
+          }
+          if (parsed.business.gstin === '19AABCB1234F1Z2') parsed.business.gstin = '';
+          if (parsed.business.address === 'Main Market Road, West Bengal') parsed.business.address = '';
+          if (parsed.business.upi === 'bsfashionhub@upi') parsed.business.upi = '';
+        }
+        if (parsed && Array.isArray(parsed.inventory)) {
+          const demoItemIds = new Set(['itm-1','itm-2','itm-3','itm-4','itm-5']);
+          parsed.inventory = parsed.inventory.filter(x => !(demoItemIds.has(x.id) && ['Royal Emerald Silk Kurta','Crimson Banarasi Silk Saree','Indigo Denim Jacket','Peach Anarkali Kurti Set','Sand Oversized Hoodie'].includes(x.name)));
+        }
+        if (parsed && Array.isArray(parsed.parties)) {
+          const demoPartyIds = new Set(['pty-1','pty-2','pty-3']);
+          parsed.parties = parsed.parties.filter(x => !(demoPartyIds.has(x.id) && ['Aarav Traders','Priya Boutique','Rohan Textiles'].includes(x.name)));
+        }
+        if (parsed && Array.isArray(parsed.invoices)) {
+          const demoInvIds = new Set(['INV-2026-001','INV-2026-002','INV-2026-003']);
+          parsed.invoices = parsed.invoices.filter(x => !(demoInvIds.has(x.id) && ['Aarav Traders','Priya Boutique','Rohan Textiles'].includes(x.customerName)));
+        }
+        if (false) {
+        }
+        if (parsed && parsed.business && Array.isArray(parsed.invoices)) {
+          appState.data = parsed;
+        }
+      } catch (e) {}
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState.data));
+      } catch (e) {}
+    }
+
+    function formatINR(num, decimals = 0) {
+      const val = Number.isFinite(Number(num)) ? Number(num) : 0;
+      return '₹' + val.toLocaleString('en-IN', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+    }
+
+    function showToast(msg, type = 'info') {
+      const wrap = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const bg = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-slate-900';
+      el.className = `toast-anim pointer-events-auto ${bg} text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-lg`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2400);
+    }
+
+    function todayISO() {
+      const d = new Date();
+      return d.toISOString().slice(0, 10);
+    }
+
+    function switchTab(tabName) {
+      appState.activeTab = tabName;
+      document.querySelectorAll('.tab-panel').forEach((sec) => {
+        sec.classList.toggle('hidden', sec.id !== `tab-${tabName}`);
+      });
+
+      const titles = {
+        dashboard: 'Dashboard',
+        create: 'Create GST Bill',
+        invoices: 'All Invoices',
+        inventory: 'Inventory & Stock',
+        parties: 'Parties / Khata'
+      };
+      document.getElementById('pageTitle').textContent = titles[tabName] || 'Dashboard';
+
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = `nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+          active ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+        }`;
+      });
+
+      document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = `mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
+          active ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
+        }`;
+      });
+
+      if (tabName === 'dashboard') renderDashboard();
+      if (tabName === 'create') renderBillBuilderControls();
+      if (tabName === 'invoices') renderInvoicesTable();
+      if (tabName === 'inventory') renderInventoryTable();
+      if (tabName === 'parties') renderPartiesGrid();
+      lucide.createIcons();
+    }
+
+    function renderBusinessHeaders() {
+      const name = appState.data.business.name || 'My Business';
+      document.getElementById('sidebarShopName').textContent = name;
+      document.getElementById('headerShopSub').textContent = `${name} · GST Billing`;
+    }
+
+    function renderDashboard() {
+      const invoices = appState.data.invoices;
+      const totalSales = invoices.reduce((s, inv) => s + Number(inv.total || 0), 0);
+      const pendingDue = invoices.filter((i) => i.status === 'Unpaid').reduce((s, inv) => s + Number(inv.total || 0), 0);
+      const paidCount = invoices.filter((i) => i.status === 'Paid').length;
+      const lowStock = appState.data.inventory.filter((i) => Number(i.stock) <= 5).length;
+
+      document.getElementById('kpiTotalSales').textContent = formatINR(totalSales);
+      document.getElementById('kpiPendingDue').textContent = formatINR(pendingDue);
+      document.getElementById('kpiInvoiceCount').textContent = invoices.length;
+      document.getElementById('kpiPaidRatio').textContent = `${paidCount} paid · ${invoices.length - paidCount} unpaid`;
+      document.getElementById('kpiLowStock').textContent = lowStock;
+
+      // Recent Invoices list
+      const recentEl = document.getElementById('dashboardRecentInvoices');
+      const recent = invoices.slice(0, 5);
+      if (recent.length === 0) {
+        recentEl.innerHTML = `<p class="text-xs text-slate-500 py-8 text-center">No invoices created yet.</p>`;
+      } else {
+        recentEl.innerHTML = recent.map((inv) => `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/70 gap-2">
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-slate-900 truncate">${inv.customerName}</p>
+              <p class="text-[11px] text-slate-500">${inv.id} · ${inv.date}</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="text-right">
+                <p class="text-xs font-extrabold text-slate-900">${formatINR(inv.total)}</p>
+                <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${inv.status === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${inv.status}</span>
+              </div>
+              <button type="button" data-preview-inv="${inv.id}" class="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-indigo-600" title="View / Print">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Sales Chart
+      const byDate = {};
+      invoices.forEach((inv) => {
+        byDate[inv.date] = (byDate[inv.date] || 0) + Number(inv.total || 0);
+      });
+      const labels = Object.keys(byDate).sort();
+      const values = labels.map((d) => byDate[d]);
+
+      const ctx = document.getElementById('salesChart').getContext('2d');
+      if (salesChartInstance) salesChartInstance.destroy();
+      salesChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels.length ? labels : ['No Data'],
+          datasets: [{
+            label: 'Sales (₹)',
+            data: values.length ? values : [0],
+            backgroundColor: '#4f46e5',
+            borderRadius: 8,
+            maxBarThickness: 44
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { callback: (v) => '₹' + Number(v).toLocaleString('en-IN') },
+              grid: { color: '#f1f5f9' }
+            },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+
+      lucide.createIcons();
+    }
+
+    function renderBillBuilderControls() {
+      const partySel = document.getElementById('billPartySelect');
+      partySel.innerHTML = `<option value="">-- Walk-in / New Customer --</option>` +
+        appState.data.parties.map((p) => `<option value="${p.id}">${p.name} (${p.phone})</option>`).join('');
+
+      const stockSel = document.getElementById('quickAddStockSelect');
+      stockSel.innerHTML = `<option value="">+ Pick from Inventory...</option>` +
+        appState.data.inventory.map((it) => `<option value="${it.id}">${it.name} — ${formatINR(it.price)} (Stock: ${it.stock})</option>`).join('');
+
+      const savedCount = Array.isArray(appState.data.invoices) ? appState.data.invoices.length : 0;
+      const nextSeq = Math.max(Number(appState.data.nextInvoiceSeq) || 1, savedCount + 1);
+      appState.data.nextInvoiceSeq = nextSeq;
+      const liveBadge = document.getElementById('liveBillNoBadge');
+      if (liveBadge) liveBadge.textContent = `Bill #${nextSeq} (INV-2026-${String(nextSeq).padStart(3, '0')})`;
+      const savedBadge = document.getElementById('liveSavedCountBadge');
+      if (savedBadge) savedBadge.textContent = `${savedCount} Saved`;
+
+      if (!document.getElementById('billDate').value) {
+        document.getElementById('billDate').value = todayISO();
+      }
+
+      if (appState.draftItems.length === 0) {
+        appState.draftItems.push({ stockId: '', name: '', hsn: '', qty: 1, rate: 0, disc: 0, gst: 18, cess: 0 });
+      }
+      renderBillItemsTable();
+    }
+
+    const TAX_RATES = [
+      { key: 'none|0', label: 'None', gst: 0, cess: 0 },
+      { key: '0|0', label: 'GST @ 0%', gst: 0, cess: 0 },
+      { key: 'exempt|0', label: 'TAX Exempted', gst: 0, cess: 0 },
+      { key: '0.25|0', label: 'GST @ 0.25%', gst: 0.25, cess: 0 },
+      { key: '1.5|0', label: 'GST @ 1.5%', gst: 1.5, cess: 0 },
+      { key: '3|0', label: 'GST @ 3%', gst: 3, cess: 0 },
+      { key: '5|0', label: 'GST @ 5%', gst: 5, cess: 0 },
+      { key: '6|0', label: 'GST @ 6%', gst: 6, cess: 0 },
+      { key: '8.9|0', label: 'GST @ 8.9%', gst: 8.9, cess: 0 },
+      { key: '12|0', label: 'GST @ 12%', gst: 12, cess: 0 },
+      { key: '13.8|0', label: 'GST @ 13.8%', gst: 13.8, cess: 0 },
+      { key: '14|12', label: 'GST @ 14% + Cess @ 12%', gst: 14, cess: 12 },
+      { key: '18|0', label: 'GST @ 18%', gst: 18, cess: 0 },
+      { key: '28|0', label: 'GST @ 28%', gst: 28, cess: 0 },
+      { key: '28|5', label: 'GST @ 28% + Cess @ 5%', gst: 28, cess: 5 },
+      { key: '28|36', label: 'GST @ 28% + Cess @ 36%', gst: 28, cess: 36 }
+    ];
+
+    function formatTaxLabel(gst, cess = 0, taxKey = '') {
+      if (taxKey === 'none|0') return 'None';
+      if (taxKey === 'exempt|0') return 'TAX Exempted';
+      const g = Number(gst) || 0;
+      const c = Number(cess) || 0;
+      return c > 0 ? `GST @ ${g}% + Cess @ ${c}%` : `GST @ ${g}%`;
+    }
+
+    function parseTaxKey(val) {
+      const key = String(val || '0|0');
+      const found = TAX_RATES.find((t) => t.key === key);
+      if (found) return { key: found.key, gst: found.gst, cess: found.cess, label: found.label };
+      const parts = key.split('|');
+      const gst = parts[0] === 'none' || parts[0] === 'exempt' ? 0 : Math.max(0, Number(parts[0]) || 0);
+      const cess = Math.max(0, Number(parts[1]) || 0);
+      return { key, gst, cess, label: formatTaxLabel(gst, cess, key) };
+    }
+
+    function getRowTaxKey(row) {
+      if (row.taxKey && TAX_RATES.some((t) => t.key === row.taxKey)) return row.taxKey;
+      const found = TAX_RATES.find((t) => t.key !== 'none|0' && t.key !== 'exempt|0' && Number(row.gst) === t.gst && Number(row.cess || 0) === t.cess);
+      return found ? found.key : `${Number(row.gst) || 0}|${Number(row.cess) || 0}`;
+    }
+
+    function computeDraftTotals() {
+      const gstOn = document.getElementById('billGstToggle').checked;
+      const taxInclusiveEl = document.getElementById('billTaxInclusiveToggle');
+      const taxInclusive = gstOn && taxInclusiveEl ? taxInclusiveEl.checked : false;
+      let taxableSubtotal = 0;
+      let totalDiscount = 0;
+      let totalGstTax = 0;
+      let totalCess = 0;
+      let totalRawAmount = 0;
+
+      const rows = appState.draftItems.map((row) => {
+        const qty = Math.max(0, Number(row.qty) || 0);
+        const rate = Math.max(0, Number(row.rate) || 0);
+        const discPct = Math.min(100, Math.max(0, Number(row.disc) || 0));
+        const gstPct = gstOn ? Math.max(0, Number(row.gst) || 0) : 0;
+        const cessPct = gstOn ? Math.max(0, Number(row.cess) || 0) : 0;
+        const totalTaxPct = gstPct + cessPct;
+
+        const gross = qty * rate;
+        const discAmt = gross * (discPct / 100);
+        const netBeforeSplit = gross - discAmt;
+
+        let taxable = 0;
+        let gstAmt = 0;
+        let cessAmt = 0;
+        let lineTotal = 0;
+
+        if (taxInclusive) {
+          lineTotal = netBeforeSplit;
+          taxable = totalTaxPct > 0 ? lineTotal / (1 + totalTaxPct / 100) : lineTotal;
+          gstAmt = taxable * (gstPct / 100);
+          cessAmt = taxable * (cessPct / 100);
+        } else {
+          taxable = netBeforeSplit;
+          gstAmt = taxable * (gstPct / 100);
+          cessAmt = taxable * (cessPct / 100);
+          lineTotal = taxable + gstAmt + cessAmt;
+        }
+
+        taxableSubtotal += taxable;
+        totalDiscount += discAmt;
+        totalGstTax += gstAmt;
+        totalCess += cessAmt;
+        totalRawAmount += lineTotal;
+        return { ...row, lineTotal, taxable, gstAmt, cessAmt };
+      });
+
+      const cgst = totalGstTax / 2;
+      const sgst = totalGstTax / 2;
+      const totalTax = totalGstTax + totalCess;
+      const grandTotal = Math.round(totalRawAmount);
+      return { rows, taxableSubtotal, totalDiscount, cgst, sgst, cess: totalCess, totalTax, grandTotal, gstOn, taxInclusive };
+    }
+
+    function renderBillItemsTable() {
+      const tbody = document.getElementById('billItemsBody');
+      const calc = computeDraftTotals();
+
+      const rateHeader = document.getElementById('billRateHeader');
+      if (rateHeader) rateHeader.textContent = calc.taxInclusive ? 'Rate (With Tax)' : 'Rate (₹)';
+
+      tbody.innerHTML = calc.rows.map((row, idx) => {
+        const selectedKey = getRowTaxKey(row);
+        return `
+        <tr>
+          <td class="p-2">
+            <input type="text" data-row="${idx}" data-field="name" value="${row.name.replace(/"/g, '&quot;')}" placeholder="Item name" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 focus:border-indigo-500 outline-none" />
+          </td>
+          <td class="p-2">
+            <input type="text" data-row="${idx}" data-field="hsn" value="${row.hsn}" placeholder="HSN" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 outline-none" />
+          </td>
+          <td class="p-2">
+            <input type="number" min="0" step="any" data-row="${idx}" data-field="qty" value="${row.qty}" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 outline-none" />
+          </td>
+          <td class="p-2">
+            <input type="number" min="0" step="any" data-row="${idx}" data-field="rate" value="${row.rate}" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 outline-none" />
+          </td>
+          <td class="p-2">
+            <input type="number" min="0" max="100" step="any" data-row="${idx}" data-field="disc" value="${row.disc}" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 outline-none" />
+          </td>
+          <td class="p-2">
+            <select data-row="${idx}" data-field="taxKey" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white outline-none">
+              ${TAX_RATES.map((t) => `<option value="${t.key}" ${selectedKey === t.key ? 'selected' : ''}>${t.label}</option>`).join('')}
+            </select>
+          </td>
+          <td class="p-2 px-3 text-right font-bold text-slate-900 text-xs">${formatINR(row.lineTotal, 2)}</td>
+          <td class="p-2 text-center">
+            <button type="button" data-remove-row="${idx}" class="text-slate-400 hover:text-rose-600 p-1" aria-label="Remove row">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </td>
+        </tr>
+      `;
+      }).join('');
+
+      updateBillSummaryReadout();
+      lucide.createIcons();
+    }
+
+    function updateBillSummaryReadout() {
+      const calc = computeDraftTotals();
+      const subLabel = document.getElementById('billSubtotalLabel');
+      if (subLabel) subLabel.textContent = calc.taxInclusive ? 'Tax Exclusive Price * Qty' : 'Taxable Subtotal';
+      document.getElementById('billSubtotalText').textContent = formatINR(calc.taxableSubtotal, 2);
+      document.getElementById('billDiscountText').textContent = '-' + formatINR(calc.totalDiscount, 2);
+      document.getElementById('billCgstText').textContent = formatINR(calc.cgst, 2);
+      document.getElementById('billSgstText').textContent = formatINR(calc.sgst, 2);
+      document.getElementById('billCgstRow').classList.toggle('hidden', !calc.gstOn);
+      document.getElementById('billSgstRow').classList.toggle('hidden', !calc.gstOn);
+      document.getElementById('billCessText').textContent = formatINR(calc.cess, 2);
+      document.getElementById('billCessRow').classList.toggle('hidden', !calc.gstOn || calc.cess <= 0);
+      const totalTaxRow = document.getElementById('billTotalTaxRow');
+      const totalTaxText = document.getElementById('billTotalTaxText');
+      if (totalTaxText) totalTaxText.textContent = formatINR(calc.totalTax, 2);
+      if (totalTaxRow) totalTaxRow.classList.toggle('hidden', !calc.gstOn);
+      document.getElementById('billGrandTotalText').textContent = formatINR(calc.grandTotal);
+    }
+
+    function renderInvoicesTable() {
+      const tbody = document.getElementById('invoicesTableBody');
+      const q = appState.invoiceSearch.trim().toLowerCase();
+
+      document.querySelectorAll('.inv-filter-btn').forEach((btn) => {
+        const active = btn.dataset.invFilter === appState.invoiceFilter;
+        btn.className = `inv-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
+          active ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+        }`;
+      });
+
+      const list = appState.data.invoices.filter((inv) => {
+        const matchFilter = appState.invoiceFilter === 'All' || inv.status === appState.invoiceFilter;
+        const matchQ = !q || inv.id.toLowerCase().includes(q) || inv.customerName.toLowerCase().includes(q);
+        return matchFilter && matchQ;
+      });
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-xs text-slate-500">No matching invoices found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map((inv) => `
+        <tr class="hover:bg-slate-50/70">
+          <td class="py-3 px-4 font-bold text-indigo-700">${inv.id}</td>
+          <td class="py-3 px-4 text-slate-600 text-xs">${inv.date}</td>
+          <td class="py-3 px-4">
+            <p class="font-semibold text-slate-900">${inv.customerName}</p>
+            <p class="text-[11px] text-slate-500">${inv.customerPhone || '—'} · ${inv.paymentMode}</p>
+          </td>
+          <td class="py-3 px-4 font-extrabold text-slate-900">${formatINR(inv.total)}</td>
+          <td class="py-3 px-4">
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${inv.status === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${inv.status}</span>
+          </td>
+          <td class="py-3 px-4 text-right">
+            <div class="inline-flex items-center gap-1.5">
+              ${inv.status === 'Unpaid' ? `<button type="button" data-mark-paid="${inv.id}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Mark Paid</button>` : ''}
+              <button type="button" data-preview-inv="${inv.id}" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold">Print</button>
+              <button type="button" data-delete-inv="${inv.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600" aria-label="Delete invoice"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    function renderInventoryTable() {
+      const tbody = document.getElementById('inventoryTableBody');
+      const q = appState.inventorySearch.trim().toLowerCase();
+      const list = appState.data.inventory.filter((it) =>
+        !q || it.name.toLowerCase().includes(q) || (it.hsn || '').toLowerCase().includes(q)
+      );
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-xs text-slate-500">No items in inventory.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map((it) => {
+        const isLow = Number(it.stock) <= 5;
+        return `
+          <tr class="hover:bg-slate-50/70">
+            <td class="py-3 px-4 font-semibold text-slate-900">
+              ${it.name}
+              ${isLow ? '<span class="ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">Low Stock</span>' : ''}
+            </td>
+            <td class="py-3 px-4 text-xs text-slate-500">${it.hsn || '—'}</td>
+            <td class="py-3 px-4 font-bold text-slate-900">${formatINR(it.price)}</td>
+            <td class="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">${formatTaxLabel(it.gst, it.cess)}</td>
+            <td class="py-3 px-4">
+              <div class="inline-flex items-center gap-2">
+                <button type="button" data-stock-adj="${it.id}" data-delta="-1" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">−</button>
+                <span class="w-8 text-center font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}">${it.stock}</span>
+                <button type="button" data-stock-adj="${it.id}" data-delta="1" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">+</button>
+              </div>
+            </td>
+            <td class="py-3 px-4 text-right">
+              <button type="button" data-delete-item="${it.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600" aria-label="Delete item">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function renderPartiesGrid() {
+      const grid = document.getElementById('partiesGrid');
+      const q = appState.partySearch.trim().toLowerCase();
+      const list = appState.data.parties.filter((p) =>
+        !q || p.name.toLowerCase().includes(q) || (p.phone || '').includes(q)
+      );
+
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="sm:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-500">No parties found. Click "Add Party" to add customers.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map((p) => {
+        const partyInvoices = appState.data.invoices.filter((inv) => inv.customerName.toLowerCase() === p.name.toLowerCase());
+        const totalBilled = partyInvoices.reduce((s, inv) => s + Number(inv.total || 0), 0);
+        const due = partyInvoices.filter((inv) => inv.status === 'Unpaid').reduce((s, inv) => s + Number(inv.total || 0), 0);
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <h4 class="font-bold text-slate-900 text-sm">${p.name}</h4>
+                  ${p.partyType ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${p.partyType}</span>` : ''}
+                </div>
+                <p class="text-xs text-slate-500">${p.phone || '—'}</p>
+                ${p.gstin ? `<p class="text-[11px] font-mono text-slate-600 mt-0.5">GSTIN: ${p.gstin}</p>` : ''}
+                ${p.pan ? `<p class="text-[11px] font-mono text-slate-500">PAN: ${p.pan}</p>` : ''}
+                ${p.billingAddress ? `<p class="text-[11px] text-slate-500 mt-0.5 line-clamp-2">${p.billingAddress}</p>` : ''}
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold ${due > 0 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}">
+                ${due > 0 ? `Due: ${formatINR(due)}` : 'Settled'}
+              </span>
+            </div>
+            <div class="flex items-center justify-between text-xs pt-2 border-t border-slate-100">
+              <span class="text-slate-500">Total Billed: <strong class="text-slate-800">${formatINR(totalBilled)}</strong></span>
+              <button type="button" data-bill-party="${p.id}" class="text-indigo-600 font-semibold hover:underline">+ Create Bill</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openModal(id) {
+      closeAllModals();
+      document.getElementById('modalBackdrop').classList.remove('hidden');
+      document.getElementById(id).classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeAllModals() {
+      document.getElementById('modalBackdrop').classList.add('hidden');
+      ['invoicePreviewModal', 'addItemModal', 'addPartyModal', 'businessSettingsModal', 'subscriptionModal', 'authModal'].forEach((id) => {
+        document.getElementById(id).classList.add('hidden');
+      });
+    }
+
+    const GST_STATE_CODES = {
+      '01': 'Jammu & Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh',
+      '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi', '08': 'Rajasthan',
+      '09': 'Uttar Pradesh', '10': 'Bihar', '11': 'Sikkim', '12': 'Arunachal Pradesh',
+      '13': 'Nagaland', '14': 'Manipur', '15': 'Mizoram', '16': 'Tripura',
+      '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal', '20': 'Jharkhand',
+      '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh', '24': 'Gujarat',
+      '25': 'Daman & Diu', '26': 'Dadra & Nagar Haveli and Daman & Diu', '27': 'Maharashtra',
+      '28': 'Andhra Pradesh (Old)', '29': 'Karnataka', '30': 'Goa', '31': 'Lakshadweep',
+      '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry', '35': 'Andaman & Nicobar Islands',
+      '36': 'Telangana', '37': 'Andhra Pradesh', '38': 'Ladakh', '97': 'Other Territory'
+    };
+
+    const GST_ENTITY_TYPES = {
+      P: 'Proprietorship / Individual', C: 'Company', H: 'HUF', F: 'Partnership Firm / LLP',
+      A: 'AOP', T: 'Trust', B: 'BOI', G: 'Government', J: 'Artificial Juridical Person', L: 'Local Authority'
+    };
+
+    function parseGstinDetails(raw) {
+      const gstin = String(raw || '').trim().toUpperCase();
+      if (!gstin) return null;
+      const code = gstin.slice(0, 2);
+      const state = GST_STATE_CODES[code] || '';
+      const validFormat = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin);
+      const pan = gstin.length >= 12 ? gstin.slice(2, 12) : '';
+      const entityChar = pan.length >= 4 ? pan[3] : '';
+      const entityType = GST_ENTITY_TYPES[entityChar] || '';
+      return { gstin, code, state, pan, entityType, validFormat };
+    }
+
+    function updateBillGstinHint() {
+      const input = document.getElementById('billCustomerGstin');
+      const hint = document.getElementById('billGstinHint');
+      if (!input || !hint) return;
+      const info = parseGstinDetails(input.value);
+      if (!info) {
+        hint.classList.add('hidden');
+        hint.textContent = '';
+        return;
+      }
+      hint.classList.remove('hidden');
+      if (info.validFormat) {
+        hint.className = 'text-[11px] mt-1 font-medium text-emerald-700';
+        const parts = [];
+        if (info.state) parts.push(`${info.state} (${info.code})`);
+        if (info.pan) parts.push(`PAN: ${info.pan}`);
+        if (info.entityType) parts.push(info.entityType);
+        hint.textContent = parts.join(' • ') || 'Valid GSTIN format';
+      } else {
+        hint.className = 'text-[11px] mt-1 font-medium text-amber-600';
+        hint.textContent = info.state
+          ? `State: ${info.state} (${info.code}) • Enter full 15-char GSTIN`
+          : 'Enter valid 15-character GSTIN';
+      }
+    }
+
+    const INVOICE_THEMES = [
+      { id: 'royal-gold', name: '1. Royal Gold', outer: 'border:2px solid #c5a659;background:#fffef9;border-radius:12px;', header: 'border-bottom:2px solid #d4b970;', title: 'color:#4a3f28;font-family:Georgia,serif;', badge: 'border:1px solid #d4b970;color:#8a6d29;background:#fbf6e8;', box: 'background:#faf6ea;border:1px solid #e6d7ad;', th: 'background:#f3ecd6;color:#4a3f28;border-bottom:1.5px solid #c5a659;', accent: 'color:#8a6d29;', totalBg: 'background:#f3ecd6;color:#3d321c;border:1px solid #d4b970;', chip: '#b8943a' },
+      { id: 'classic-indigo', name: '2. Classic Indigo', outer: 'border:1px solid #e2e8f0;background:#ffffff;border-radius:14px;', header: 'border-bottom:2px solid #4f46e5;', title: 'color:#0f172a;', badge: 'background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;', box: 'background:#f8fafc;border:1px solid #e2e8f0;', th: 'background:#eef2ff;color:#312e81;border-bottom:2px solid #4f46e5;', accent: 'color:#4f46e5;', totalBg: 'background:#4f46e5;color:#ffffff;', chip: '#4f46e5' },
+      { id: 'emerald-fresh', name: '3. Emerald Modern', outer: 'border:1.5px solid #a7f3d0;background:#ffffff;border-radius:14px;', header: 'background:linear-gradient(135deg,#047857,#10b981);color:#ffffff;padding:16px;border-radius:10px;margin-bottom:4px;', title: 'color:#ffffff;', badge: 'background:rgba(255,255,255,0.2);color:#ffffff;border:1px solid rgba(255,255,255,0.45);', box: 'background:#ecfdf5;border:1px solid #a7f3d0;', th: 'background:#d1fae5;color:#065f46;border-bottom:2px solid #059669;', accent: 'color:#047857;', totalBg: 'background:#065f46;color:#ffffff;', chip: '#059669' },
+      { id: 'midnight-dark', name: '4. Midnight Dark', outer: 'border:1px solid #334155;background:#ffffff;border-radius:14px;', header: 'background:#0f172a;color:#f8fafc;padding:16px;border-radius:10px;', title: 'color:#ffffff;', badge: 'background:#334155;color:#e2e8f0;border:1px solid #475569;', box: 'background:#f1f5f9;border:1px solid #cbd5e1;', th: 'background:#1e293b;color:#f8fafc;', accent: 'color:#0f172a;', totalBg: 'background:#0f172a;color:#ffffff;', chip: '#0f172a' },
+      { id: 'saffron-trade', name: '5. Saffron Trade', outer: 'border:2px solid #fdba74;background:#fffdf9;border-radius:12px;', header: 'background:#fff7ed;border-bottom:3px solid #ea580c;padding:14px;border-radius:8px;', title: 'color:#9a3412;', badge: 'background:#ffedd5;color:#c2410c;border:1px solid #fdba74;', box: 'background:#fff7ed;border:1px solid #fed7aa;', th: 'background:#ea580c;color:#ffffff;', accent: 'color:#c2410c;', totalBg: 'background:#ffedd5;color:#7c2d12;border:1.5px solid #ea580c;', chip: '#ea580c' },
+      { id: 'minimal-slate', name: '6. Minimal B&W', outer: 'border:1.5px solid #18181b;background:#ffffff;border-radius:4px;', header: 'border-bottom:2px solid #18181b;', title: 'color:#18181b;letter-spacing:0.02em;', badge: 'border:1px solid #18181b;color:#18181b;', box: 'background:#ffffff;border:1px solid #d4d4d8;', th: 'background:#f4f4f5;color:#18181b;border-top:1px solid #18181b;border-bottom:1px solid #18181b;', accent: 'color:#18181b;', totalBg: 'background:#18181b;color:#ffffff;', chip: '#3f3f46' },
+      { id: 'ruby-luxe', name: '7. Ruby Boutique', outer: 'border:1.5px solid #fecdd3;background:#fffcfd;border-radius:14px;', header: 'background:linear-gradient(135deg,#9f1239,#e11d48);color:#ffffff;padding:16px;border-radius:10px;', title: 'color:#ffffff;font-family:Georgia,serif;', badge: 'background:rgba(255,255,255,0.2);color:#ffffff;border:1px solid rgba(255,255,255,0.45);', box: 'background:#fff1f2;border:1px solid #fecdd3;', th: 'background:#ffe4e6;color:#881337;border-bottom:2px solid #e11d48;', accent: 'color:#be123c;', totalBg: 'background:#881337;color:#ffffff;', chip: '#e11d48' },
+      { id: 'ocean-teal', name: '8. Ocean Teal', outer: 'border:1.5px solid #99f6e4;background:#ffffff;border-radius:14px;', header: 'background:#f0fdfa;border-left:5px solid #0d9488;padding:14px;border-radius:6px;', title: 'color:#115e59;', badge: 'background:#ccfbf1;color:#0f766e;border:1px solid #5eead4;', box: 'background:#f0fdfa;border:1px solid #99f6e4;', th: 'background:#0d9488;color:#ffffff;', accent: 'color:#0f766e;', totalBg: 'background:#115e59;color:#ffffff;', chip: '#0d9488' },
+      { id: 'vintage-cream', name: '9. Vintage Cream', outer: 'border:3px double #78716c;background:#faf8f3;border-radius:6px;', header: 'border-bottom:2px double #78716c;', title: 'color:#292524;font-family:Georgia,serif;', badge: 'border:1px solid #78716c;color:#44403c;background:#f5f0e6;', box: 'background:#f5f0e6;border:1px solid #d6d3d1;', th: 'background:#e7e5e4;color:#292524;border-bottom:1.5px solid #57534e;', accent: 'color:#57534e;', totalBg: 'background:#292524;color:#faf8f3;', chip: '#78716c' },
+      { id: 'thermal-compact', name: '10. Thermal Receipt', outer: 'border:1.5px dashed #475569;background:#ffffff;border-radius:8px;max-width:380px;margin:0 auto;', header: 'border-bottom:1.5px dashed #64748b;text-align:center;', title: 'color:#0f172a;font-family:monospace;', badge: 'border:1px dashed #64748b;color:#334155;font-family:monospace;', box: 'background:#f8fafc;border:1px dashed #94a3b8;font-family:monospace;', th: 'border-top:1px dashed #64748b;border-bottom:1px dashed #64748b;color:#0f172a;font-family:monospace;', accent: 'color:#0f172a;font-family:monospace;', totalBg: 'border-top:1.5px dashed #0f172a;border-bottom:1.5px dashed #0f172a;color:#0f172a;font-family:monospace;', chip: '#64748b' }
+    ];
+    let currentInvoicePreviewId = null;
+
+    function getSelectedInvoiceTheme() {
+      const saved = localStorage.getItem('apnabill_invoice_theme_v1') || 'royal-gold';
+      return INVOICE_THEMES.find((t) => t.id === saved) || INVOICE_THEMES[0];
+    }
+
+    function renderInvoiceThemeBar() {
+      const bar = document.getElementById('invoiceThemeBar');
+      if (!bar) return;
+      const activeId = getSelectedInvoiceTheme().id;
+      bar.innerHTML = `<span class="text-[11px] font-bold text-slate-500 shrink-0 mr-1">Design:</span>` +
+        INVOICE_THEMES.map((t) => {
+          const active = t.id === activeId;
+          return `<button type="button" data-theme-id="${t.id}" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border transition flex items-center gap-1.5 ${active ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'}">
+            <span style="display:inline-block;width:9px;height:9px;border-radius:999px;background:${t.chip};border:1px solid rgba(255,255,255,0.7);"></span>
+            <span>${t.name}</span>
+          </button>`;
+        }).join('');
+      bar.querySelectorAll('button[data-theme-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          localStorage.setItem('apnabill_invoice_theme_v1', btn.dataset.themeId);
+          if (currentInvoicePreviewId) openInvoicePreview(currentInvoicePreviewId);
+        });
+      });
+    }
+
+    function openInvoicePreview(invId) {
+      const inv = appState.data.invoices.find((i) => i.id === invId);
+      if (!inv) return;
+      currentInvoicePreviewId = invId;
+      const biz = appState.data.business;
+      const th = getSelectedInvoiceTheme();
+      const matchedParty = appState.data.parties.find((p) => p.name.toLowerCase() === String(inv.customerName || '').toLowerCase());
+      const gstInfo = parseGstinDetails(inv.customerGstin || (matchedParty ? matchedParty.gstin : ''));
+      const billAddr = (inv.billingAddress || (matchedParty ? matchedParty.billingAddress : '') || '').trim();
+      const shipAddr = (inv.shippingAddress || (matchedParty ? matchedParty.shippingAddress : '') || billAddr).trim();
+      const isThermal = th.id === 'thermal-compact';
+      const headerLight = th.id === 'emerald-fresh' || th.id === 'midnight-dark' || th.id === 'ruby-luxe';
+
+      renderInvoiceThemeBar();
+
+      const area = document.getElementById('printableInvoiceArea');
+      area.innerHTML = `
+        <div style="${th.outer}padding:${isThermal ? '14px' : '20px'};" class="space-y-4">
+          <div style="${th.header}padding-bottom:${headerLight ? '14px' : '12px'};" class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 style="${th.title}" class="${isThermal ? 'text-base' : 'text-xl'} font-extrabold">${biz.name || 'My Business'}</h2>
+              ${biz.gstin ? `<p class="text-[11px] font-mono mt-0.5 ${headerLight ? 'text-white/90' : 'text-slate-700'}">GSTIN: ${biz.gstin}</p>` : ''}
+              ${biz.phone ? `<p class="text-[11px] mt-0.5 ${headerLight ? 'text-white/90' : 'text-slate-600'}">📞 ${biz.phone}</p>` : ''}
+              ${biz.address ? `<p class="text-[11px] mt-0.5 ${headerLight ? 'text-white/90' : 'text-slate-600'}">📍 ${biz.address}</p>` : ''}
+            </div>
+            <div class="${isThermal ? 'w-full text-center' : 'text-left sm:text-right'}">
+              <span style="${th.badge}" class="inline-block px-2.5 py-0.5 rounded-md text-[10px] uppercase font-bold tracking-wider">${inv.gstEnabled ? 'TAX INVOICE' : 'BILL OF SUPPLY'}</span>
+              <p class="text-sm font-extrabold mt-1 ${headerLight ? 'text-white' : 'text-slate-900'}">${inv.billNo ? `Bill #${inv.billNo} · ` : ''}${inv.id}</p>
+              <p class="text-[11px] ${headerLight ? 'text-white/85' : 'text-slate-500'}">Date: ${inv.date}</p>
+            </div>
+          </div>
+
+          <div style="${th.box}" class="grid ${isThermal ? 'grid-cols-1' : 'sm:grid-cols-2'} gap-3 rounded-xl p-3 text-xs">
+            <div>
+              <p style="${th.accent}" class="font-bold uppercase text-[10px] tracking-wider">Bill To</p>
+              <p class="text-sm font-bold text-slate-900 mt-0.5">${inv.customerName}</p>
+              ${inv.customerPhone && inv.customerPhone !== '—' ? `<p class="text-slate-600">📞 ${inv.customerPhone}</p>` : ''}
+              ${billAddr ? `<p class="text-slate-700 mt-1">📍 ${billAddr}</p>` : ''}
+              ${gstInfo ? `
+                <p class="text-slate-700 font-mono font-semibold mt-1 break-all">GSTIN: ${gstInfo.gstin}</p>
+                ${gstInfo.state ? `<p class="text-slate-600">Place of Supply: ${gstInfo.state} (${gstInfo.code})</p>` : ''}
+                ${gstInfo.validFormat && gstInfo.pan ? `<p class="text-slate-600 font-mono">PAN: ${gstInfo.pan}</p>` : ''}
+              ` : ''}
+            </div>
+            <div class="${isThermal ? '' : 'sm:border-l sm:border-slate-300/60 sm:pl-3'}">
+              <p style="${th.accent}" class="font-bold uppercase text-[10px] tracking-wider">Ship To</p>
+              <p class="text-sm font-bold text-slate-900 mt-0.5">${inv.customerName}</p>
+              ${shipAddr ? `<p class="text-slate-700 mt-1">📍 ${shipAddr}</p>` : '<p class="text-slate-400 mt-1">Same as Billing</p>'}
+              <p class="text-slate-600 mt-2"><span class="font-semibold">Payment:</span> ${inv.status} (${inv.paymentMode})</p>
+              ${biz.upi ? `<p class="text-slate-600 font-mono">UPI: ${biz.upi}</p>` : ''}
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr style="${th.th}" class="uppercase text-[10px]">
+                  <th class="py-2 px-2">Item</th>
+                  ${isThermal ? '' : '<th class="py-2 px-2">HSN</th>'}
+                  <th class="py-2 px-2 text-center">Qty</th>
+                  <th class="py-2 px-2 text-right">${inv.taxInclusive ? 'Rate*' : 'Rate'}</th>
+                  ${isThermal ? '' : '<th class="py-2 px-2 text-right">GST</th>'}
+                  <th class="py-2 px-2 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200/70">
+                ${inv.items.map((it) => {
+                  const gross = it.qty * it.rate;
+                  const net = gross * (1 - (it.disc || 0) / 100);
+                  const totalTaxPct = inv.gstEnabled ? ((Number(it.gst) || 0) + (Number(it.cess) || 0)) : 0;
+                  const lineTotal = inv.taxInclusive ? net : net * (1 + totalTaxPct / 100);
+                  return `
+                    <tr>
+                      <td class="py-2 px-2 font-semibold text-slate-900">${it.name}</td>
+                      ${isThermal ? '' : `<td class="py-2 px-2 text-slate-500">${it.hsn || '—'}</td>`}
+                      <td class="py-2 px-2 text-center">${it.qty}</td>
+                      <td class="py-2 px-2 text-right">${formatINR(it.rate, 2)}</td>
+                      ${isThermal ? '' : `<td class="py-2 px-2 text-right whitespace-nowrap">${inv.gstEnabled ? formatTaxLabel(it.gst, it.cess, it.taxKey || '') : '0%'}</td>`}
+                      <td class="py-2 px-2 text-right font-bold text-slate-900">${formatINR(lineTotal, 2)}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="flex justify-end">
+            <div class="w-full ${isThermal ? '' : 'sm:w-64'} space-y-1.5 text-xs pt-2">
+              <div class="flex justify-between text-slate-600 px-1"><span>${inv.taxInclusive ? 'Taxable Subtotal' : 'Taxable Amount'}</span><span>${formatINR(inv.subtotal, 2)}</span></div>
+              ${inv.discount > 0 ? `<div class="flex justify-between text-emerald-700 px-1"><span>Discount</span><span>-${formatINR(inv.discount, 2)}</span></div>` : ''}
+              ${inv.gstEnabled ? `
+                <div class="flex justify-between text-slate-600 px-1"><span>CGST</span><span>${formatINR(inv.cgst, 2)}</span></div>
+                <div class="flex justify-between text-slate-600 px-1"><span>SGST</span><span>${formatINR(inv.sgst, 2)}</span></div>
+                ${Number(inv.cess) > 0 ? `<div class="flex justify-between text-slate-600 px-1"><span>Cess</span><span>${formatINR(inv.cess, 2)}</span></div>` : ''}
+              ` : ''}
+              <div style="${th.totalBg}" class="flex justify-between text-base font-extrabold px-3 py-2 rounded-lg mt-1">
+                <span>Grand Total</span>
+                <span>${formatINR(inv.total)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="text-[11px] text-slate-500 border-t border-slate-200/80 pt-3 flex flex-wrap items-center justify-between gap-2">
+            <span>${inv.notes || 'Thank you for your business!'}</span>
+            <span class="font-bold text-slate-700">Authorized Signatory — ${biz.name || 'My Business'}</span>
+          </div>
+        </div>
+      `;
+
+      const waGstin = String(inv.customerGstin || (matchedParty ? matchedParty.gstin : '') || '').trim().toUpperCase();
+      const waMsg = `Hello ${inv.customerName},\nHere is your bill from *${biz.name || 'My Business'}*:\nInvoice: ${inv.id}\nDate: ${inv.date}\n${waGstin ? `Party GSTIN: ${waGstin}\n` : ''}${billAddr ? `Location: ${billAddr}\n` : ''}Total Amount: ${formatINR(inv.total)}\nStatus: ${inv.status}\n${biz.upi && inv.status === 'Unpaid' ? `Pay via UPI: ${biz.upi}\n` : ''}Thank you!`;
+      const phoneDigits = (inv.customerPhone || '').replace(/\D/g, '');
+      const waTarget = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
+      document.getElementById('previewWhatsappBtn').href = waTarget
+        ? `https://wa.me/${waTarget}?text=${encodeURIComponent(waMsg)}`
+        : `https://wa.me/?text=${encodeURIComponent(waMsg)}`;
+
+      openModal('invoicePreviewModal');
+    }
+
+    function bindEvents() {
+      document.getElementById('modalBackdrop').addEventListener('click', closeAllModals);
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeAllModals();
+      });
+
+      document.querySelectorAll('[data-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.getElementById('headerNewBillBtn').addEventListener('click', () => switchTab('create'));
+      document.getElementById('dashViewAllInvoicesBtn').addEventListener('click', () => switchTab('invoices'));
+
+      // Bill builder events
+      document.getElementById('billGstToggle').addEventListener('change', renderBillItemsTable);
+      document.getElementById('billTaxInclusiveToggle').addEventListener('change', renderBillItemsTable);
+
+      let lastBillFetchedGstin = '';
+      async function autoFetchBillGst(gstin) {
+        const info = parseGstinDetails(gstin);
+        const hint = document.getElementById('billGstinHint');
+        if (!info || !info.validFormat || gstin === lastBillFetchedGstin) return;
+        lastBillFetchedGstin = gstin;
+        const rawApiUrl = (appState.data.business.gstApiUrl || 'https://apnabills-v2.bikis8031.workers.dev/?gstin={GSTIN}').trim();
+        const endpoint = rawApiUrl.includes('{GSTIN}')
+          ? rawApiUrl.replace('{GSTIN}', encodeURIComponent(gstin))
+          : `${rawApiUrl}${rawApiUrl.includes('?') ? '&' : '?'}gstin=${encodeURIComponent(gstin)}`;
+        hint.classList.remove('hidden');
+        hint.className = 'text-[11px] mt-1 font-medium text-indigo-600 flex items-center gap-1.5';
+        hint.innerHTML = '<span class="inline-block w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span> Getting Details from GST...';
+        try {
+          const res = await fetch(endpoint, { headers: { Accept: 'application/json' } });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+          const legalName = data.name || data.tradeName || data.legalName || '';
+          if (legalName) document.getElementById('billCustomerName').value = legalName;
+          const bAddr = data.billingAddress || data.address || '';
+          const sAddr = data.shippingAddress || bAddr;
+          const addrInput = document.getElementById('billCustomerAddress');
+          if (addrInput && bAddr) {
+            addrInput.value = bAddr;
+            addrInput.dataset.shipping = sAddr;
+          }
+          hint.className = 'text-[11px] mt-1 font-medium text-emerald-700';
+          hint.textContent = `Loaded: ${legalName || 'Verified'}${info.state ? ` • ${info.state} (${info.code})` : ''}${data.status ? ` • ${data.status}` : ''}`;
+          showToast('GST details filled automatically', 'success');
+        } catch (err) {
+          lastBillFetchedGstin = '';
+          hint.className = 'text-[11px] mt-1 font-medium text-rose-600';
+          hint.textContent = `Could not fetch GST details: ${err.message || 'Try again'}`;
+        }
+      }
+
+      document.getElementById('billCustomerGstin').addEventListener('input', (e) => {
+        const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        e.target.value = val;
+        updateBillGstinHint();
+        if (val.length < 15) {
+          lastBillFetchedGstin = '';
+        } else {
+          autoFetchBillGst(val);
+        }
+      });
+
+      document.getElementById('billPartySelect').addEventListener('change', (e) => {
+        const p = appState.data.parties.find((x) => x.id === e.target.value);
+        if (p) {
+          document.getElementById('billCustomerName').value = p.name;
+          document.getElementById('billCustomerPhone').value = p.phone;
+          document.getElementById('billCustomerGstin').value = (p.gstin || '').toUpperCase();
+          const addrInput = document.getElementById('billCustomerAddress');
+          if (addrInput) {
+            addrInput.value = p.billingAddress || '';
+            addrInput.dataset.shipping = p.shippingAddress || p.billingAddress || '';
+          }
+          updateBillGstinHint();
+        }
+      });
+
+      document.getElementById('quickAddStockSelect').addEventListener('change', (e) => {
+        const item = appState.data.inventory.find((x) => x.id === e.target.value);
+        if (!item) return;
+        const firstEmpty = appState.draftItems.length === 1 && !appState.draftItems[0].name.trim();
+        const newRow = { stockId: item.id, name: item.name, hsn: item.hsn || '', qty: 1, rate: item.price, disc: 0, gst: item.gst, cess: item.cess || 0, taxKey: item.taxKey || '' };
+        if (firstEmpty) appState.draftItems[0] = newRow;
+        else appState.draftItems.push(newRow);
+        e.target.value = '';
+        renderBillItemsTable();
+      });
+
+      document.getElementById('addBlankRowBtn').addEventListener('click', () => {
+        appState.draftItems.push({ stockId: '', name: '', hsn: '', qty: 1, rate: 0, disc: 0, gst: 18, cess: 0 });
+        renderBillItemsTable();
+      });
+
+      document.getElementById('billItemsBody').addEventListener('input', (e) => {
+        const target = e.target;
+        const rowIdx = Number(target.dataset.row);
+        const field = target.dataset.field;
+        if (Number.isNaN(rowIdx) || !field || !appState.draftItems[rowIdx]) return;
+        if (field === 'taxKey') {
+          const parsedTax = parseTaxKey(target.value);
+          appState.draftItems[rowIdx].taxKey = parsedTax.key;
+          appState.draftItems[rowIdx].gst = parsedTax.gst;
+          appState.draftItems[rowIdx].cess = parsedTax.cess;
+        } else {
+          appState.draftItems[rowIdx][field] = ['qty', 'rate', 'disc', 'gst', 'cess'].includes(field)
+            ? Number(target.value)
+            : target.value;
+        }
+        const calc = computeDraftTotals();
+        const rowEl = target.closest('tr');
+        if (rowEl && calc.rows[rowIdx]) {
+          rowEl.children[6].textContent = formatINR(calc.rows[rowIdx].lineTotal, 2);
+        }
+        updateBillSummaryReadout();
+      });
+
+      document.getElementById('billItemsBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-remove-row]');
+        if (!btn) return;
+        const idx = Number(btn.dataset.removeRow);
+        appState.draftItems.splice(idx, 1);
+        if (appState.draftItems.length === 0) {
+          appState.draftItems.push({ stockId: '', name: '', hsn: '', qty: 1, rate: 0, disc: 0, gst: 18, cess: 0 });
+        }
+        renderBillItemsTable();
+      });
+
+      document.getElementById('resetBillFormBtn').addEventListener('click', () => {
+        document.getElementById('billPartySelect').value = '';
+        document.getElementById('billCustomerName').value = '';
+        document.getElementById('billCustomerPhone').value = '';
+        document.getElementById('billCustomerGstin').value = '';
+        const addrEl = document.getElementById('billCustomerAddress');
+        if (addrEl) { addrEl.value = ''; addrEl.dataset.shipping = ''; }
+        updateBillGstinHint();
+        document.getElementById('billNotes').value = '';
+        appState.draftItems = [{ stockId: '', name: '', hsn: '', qty: 1, rate: 0, disc: 0, gst: 18, cess: 0 }];
+        renderBillItemsTable();
+      });
+
+      document.getElementById('saveInvoiceBtn').addEventListener('click', () => {
+        const customerName = document.getElementById('billCustomerName').value.trim();
+        const customerPhone = document.getElementById('billCustomerPhone').value.trim();
+        const customerGstin = document.getElementById('billCustomerGstin').value.trim().toUpperCase();
+        const billAddrEl = document.getElementById('billCustomerAddress');
+        const billingAddress = billAddrEl ? billAddrEl.value.trim() : '';
+        const shippingAddress = billAddrEl ? (billAddrEl.dataset.shipping || billingAddress).trim() : billingAddress;
+        const date = document.getElementById('billDate').value || todayISO();
+        const status = document.getElementById('billStatus').value;
+        const paymentMode = document.getElementById('billPaymentMode').value;
+        const notes = document.getElementById('billNotes').value.trim();
+        const validItems = appState.draftItems.filter((r) => r.name.trim() && Number(r.qty) > 0 && Number(r.rate) >= 0);
+
+        if (!customerName) {
+          showToast('Please enter Customer Name', 'error');
+          return;
+        }
+        if (validItems.length === 0) {
+          showToast('Please add at least one valid item', 'error');
+          return;
+        }
+
+        const calc = computeDraftTotals();
+        const savedCount = Array.isArray(appState.data.invoices) ? appState.data.invoices.length : 0;
+        const billNum = Math.max(Number(appState.data.nextInvoiceSeq) || 1, savedCount + 1);
+        appState.data.nextInvoiceSeq = billNum + 1;
+        const seq = String(billNum).padStart(3, '0');
+        const invId = `INV-2026-${seq}`;
+
+        const invoice = {
+          id: invId,
+          billNo: billNum,
+          date,
+          customerName,
+          customerPhone,
+          customerGstin,
+          billingAddress,
+          shippingAddress,
+          gstEnabled: calc.gstOn,
+          taxInclusive: calc.taxInclusive,
+          status,
+          paymentMode,
+          notes: notes || 'Thank you for shopping with us!',
+          items: validItems.map((it) => ({ ...it })),
+          subtotal: calc.taxableSubtotal,
+          discount: calc.totalDiscount,
+          cgst: calc.cgst,
+          sgst: calc.sgst,
+          cess: calc.cess,
+          total: calc.grandTotal
+        };
+
+        // Auto-deduct inventory stock
+        validItems.forEach((it) => {
+          if (it.stockId) {
+            const stockItem = appState.data.inventory.find((s) => s.id === it.stockId);
+            if (stockItem) stockItem.stock = Math.max(0, Number(stockItem.stock) - Number(it.qty));
+          }
+        });
+
+        // Auto-add new party or update missing GSTIN on existing party
+        const existingParty = appState.data.parties.find((p) => p.name.toLowerCase() === customerName.toLowerCase());
+        if (!existingParty) {
+          appState.data.parties.unshift({
+            id: 'pty-' + Date.now(),
+            name: customerName,
+            phone: customerPhone || '—',
+            gstin: customerGstin,
+            billingAddress,
+            shippingAddress
+          });
+        } else {
+          if (customerGstin) existingParty.gstin = customerGstin;
+          if (billingAddress) existingParty.billingAddress = billingAddress;
+          if (shippingAddress) existingParty.shippingAddress = shippingAddress;
+          if (customerPhone && (!existingParty.phone || existingParty.phone === '—')) existingParty.phone = customerPhone;
+        }
+
+        appState.data.invoices.unshift(invoice);
+        saveData();
+
+        // Reset form
+        appState.draftItems = [{ stockId: '', name: '', hsn: '', qty: 1, rate: 0, disc: 0, gst: 18, cess: 0 }];
+        document.getElementById('billCustomerName').value = '';
+        document.getElementById('billCustomerPhone').value = '';
+        document.getElementById('billCustomerGstin').value = '';
+        if (billAddrEl) { billAddrEl.value = ''; billAddrEl.dataset.shipping = ''; }
+        updateBillGstinHint();
+        document.getElementById('billPartySelect').value = '';
+        renderBillBuilderControls();
+        showToast(`Invoice ${invId} saved!`, 'success');
+        openInvoicePreview(invId);
+      });
+
+      // Invoices tab events
+      document.getElementById('invoiceSearchInput').addEventListener('input', (e) => {
+        appState.invoiceSearch = e.target.value;
+        renderInvoicesTable();
+      });
+
+      document.querySelectorAll('.inv-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.invoiceFilter = btn.dataset.invFilter;
+          renderInvoicesTable();
+        });
+      });
+
+      document.addEventListener('click', (e) => {
+        const prevBtn = e.target.closest('[data-preview-inv]');
+        if (prevBtn) openInvoicePreview(prevBtn.dataset.previewInv);
+
+        const paidBtn = e.target.closest('[data-mark-paid]');
+        if (paidBtn) {
+          const inv = appState.data.invoices.find((i) => i.id === paidBtn.dataset.markPaid);
+          if (inv) {
+            inv.status = 'Paid';
+            saveData();
+            renderInvoicesTable();
+            renderDashboard();
+            showToast(`Marked ${inv.id} as Paid`, 'success');
+          }
+        }
+
+        const delInvBtn = e.target.closest('[data-delete-inv]');
+        if (delInvBtn) {
+          appState.data.invoices = appState.data.invoices.filter((i) => i.id !== delInvBtn.dataset.deleteInv);
+          saveData();
+          renderInvoicesTable();
+          renderDashboard();
+          showToast('Invoice deleted');
+        }
+
+        const stockBtn = e.target.closest('[data-stock-adj]');
+        if (stockBtn) {
+          const item = appState.data.inventory.find((i) => i.id === stockBtn.dataset.stockAdj);
+          if (item) {
+            item.stock = Math.max(0, Number(item.stock) + Number(stockBtn.dataset.delta));
+            saveData();
+            renderInventoryTable();
+          }
+        }
+
+        const delItemBtn = e.target.closest('[data-delete-item]');
+        if (delItemBtn) {
+          appState.data.inventory = appState.data.inventory.filter((i) => i.id !== delItemBtn.dataset.deleteItem);
+          saveData();
+          renderInventoryTable();
+          showToast('Item removed from stock');
+        }
+
+        const billPartyBtn = e.target.closest('[data-bill-party]');
+        if (billPartyBtn) {
+          const p = appState.data.parties.find((x) => x.id === billPartyBtn.dataset.billParty);
+          switchTab('create');
+          if (p) {
+            document.getElementById('billPartySelect').value = p.id;
+            document.getElementById('billCustomerName').value = p.name;
+            document.getElementById('billCustomerPhone').value = p.phone;
+          }
+        }
+      });
+
+      // Inventory search & modal
+      document.getElementById('inventorySearchInput').addEventListener('input', (e) => {
+        appState.inventorySearch = e.target.value;
+        renderInventoryTable();
+      });
+
+      document.getElementById('openAddItemModalBtn').addEventListener('click', () => openModal('addItemModal'));
+      document.getElementById('closeAddItemBtn').addEventListener('click', closeAllModals);
+
+      document.getElementById('addItemForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('newItemName').value.trim();
+        const hsn = document.getElementById('newItemHsn').value.trim();
+        const parsedTax = parseTaxKey(document.getElementById('newItemGst').value);
+        const price = Number(document.getElementById('newItemPrice').value);
+        const stock = Number(document.getElementById('newItemStock').value);
+        if (!name || price <= 0) return;
+
+        appState.data.inventory.unshift({
+          id: 'itm-' + Date.now(),
+          name, hsn, price, gst: parsedTax.gst, cess: parsedTax.cess, taxKey: parsedTax.key, stock
+        });
+        saveData();
+        e.target.reset();
+        closeAllModals();
+        renderInventoryTable();
+        showToast(`${name} added to inventory`, 'success');
+      });
+
+      // Parties search & modal
+      document.getElementById('partySearchInput').addEventListener('input', (e) => {
+        appState.partySearch = e.target.value;
+        renderPartiesGrid();
+      });
+
+      const syncNewPartyShipping = () => {
+        const same = document.getElementById('newPartySameAddress').checked;
+        const shipEl = document.getElementById('newPartyShippingAddress');
+        const billEl = document.getElementById('newPartyBillingAddress');
+        if (same) {
+          shipEl.value = billEl.value;
+          shipEl.classList.add('bg-slate-50');
+        } else {
+          shipEl.classList.remove('bg-slate-50');
+        }
+      };
+
+      document.getElementById('newPartySameAddress').addEventListener('change', syncNewPartyShipping);
+      document.getElementById('newPartyBillingAddress').addEventListener('input', () => {
+        if (document.getElementById('newPartySameAddress').checked) syncNewPartyShipping();
+      });
+
+      let lastPartyFetchedGstin = '';
+      let isFetchingPartyGst = false;
+
+      async function fetchPartyGstDetails(gstin, force = false) {
+        const hint = document.getElementById('newPartyGstinHint');
+        const btn = document.getElementById('fetchPartyGstBtn');
+        const info = parseGstinDetails(gstin);
+
+        if (!info || !info.validFormat) {
+          if (force) {
+            hint.classList.remove('hidden');
+            hint.className = 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200';
+            hint.textContent = 'Enter a valid 15-character GSTIN first.';
+          }
+          return;
+        }
+        if (isFetchingPartyGst || (!force && gstin === lastPartyFetchedGstin)) return;
+        isFetchingPartyGst = true;
+        lastPartyFetchedGstin = gstin;
+
+        const rawApiUrl = (appState.data.business.gstApiUrl || 'https://apnabills-v2.bikis8031.workers.dev/?gstin={GSTIN}').trim();
+        const endpoint = rawApiUrl.includes('{GSTIN}')
+          ? rawApiUrl.replace('{GSTIN}', encodeURIComponent(gstin))
+          : `${rawApiUrl}${rawApiUrl.includes('?') ? '&' : '?'}gstin=${encodeURIComponent(gstin)}`;
+
+        const originalText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '...';
+        hint.classList.remove('hidden');
+        hint.className = 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center gap-2';
+        hint.innerHTML = '<span class="inline-block w-3.5 h-3.5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin shrink-0"></span><span>Getting Details from GST...</span>';
+
+        try {
+          const res = await fetch(endpoint, { headers: { Accept: 'application/json' } });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.error) {
+            throw new Error(data.error || `HTTP ${res.status}`);
+          }
+          const legalName = data.name || data.tradeName || data.legalName || '';
+          const addr = data.billingAddress || data.address || '';
+          const ship = data.shippingAddress || addr;
+          const pan = data.pan || info.pan || '';
+          if (legalName) document.getElementById('newPartyName').value = legalName;
+          if (pan) document.getElementById('newPartyPan').value = pan;
+          if (addr) {
+            partyBillingParts = parseAddressParts(addr, info.state || '');
+            partyShippingParts = { name: legalName || document.getElementById('newPartyName').value.trim(), ...parseAddressParts(ship || addr, info.state || '') };
+            document.getElementById('newPartyBillingAddress').value = addr;
+            document.getElementById('newPartyShippingAddress').value = ship;
+            document.getElementById('newPartySameAddress').checked = (ship === addr);
+            refreshPartyAddrCards();
+          }
+          hint.classList.remove('hidden');
+          hint.className = 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200';
+          hint.textContent = `Party details loaded${info.state ? ` • ${info.state} (${info.code})` : ''}${data.status ? ` • ${data.status}` : ''}`;
+          showToast('Party details added successfully', 'success');
+        } catch (err) {
+          lastPartyFetchedGstin = '';
+          hint.classList.remove('hidden');
+          hint.className = 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200';
+          hint.textContent = `Live GST fetch failed: ${err.message || 'Please try again'}`;
+          showToast('Could not fetch GST details', 'error');
+        } finally {
+          isFetchingPartyGst = false;
+          btn.disabled = false;
+          btn.textContent = originalText;
+        }
+      }
+
+      document.getElementById('newPartyGstin').addEventListener('input', (e) => {
+        const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        e.target.value = val;
+        const info = parseGstinDetails(val);
+        const hint = document.getElementById('newPartyGstinHint');
+        const panEl = document.getElementById('newPartyPan');
+        if (!info) {
+          lastPartyFetchedGstin = '';
+          hint.classList.add('hidden');
+          panEl.value = '';
+          return;
+        }
+        if (info.pan) panEl.value = info.pan;
+        if (info.validFormat) {
+          fetchPartyGstDetails(val, false);
+        } else {
+          lastPartyFetchedGstin = '';
+          hint.classList.remove('hidden');
+          hint.className = 'text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200';
+          hint.textContent = info.state
+            ? `State detected: ${info.state} (${info.code}) • Enter full 15-character GSTIN`
+            : 'Enter valid 15-character GSTIN (e.g. 19ABCDE1234F1Z5)';
+        }
+      });
+
+      document.getElementById('fetchPartyGstBtn').addEventListener('click', () => {
+        const gstin = document.getElementById('newPartyGstin').value.trim().toUpperCase();
+        fetchPartyGstDetails(gstin, true);
+      });
+
+      let partyBillingParts = { street: '', state: '', pincode: '', city: '' };
+      let partyShippingParts = { name: '', street: '', state: '', pincode: '', city: '' };
+      let editingAddrMode = 'billing';
+
+      function parseAddressParts(fullAddr, fallbackState = '') {
+        const clean = String(fullAddr || '').trim();
+        if (!clean) return { street: '', state: fallbackState || '', pincode: '', city: '' };
+        const pinMatch = clean.match(/(\d{6})/);
+        const pincode = pinMatch ? pinMatch[1] : '';
+        const pieces = clean.split(',').map((s) => s.trim()).filter(Boolean);
+        let state = fallbackState || '';
+        let city = '';
+        if (pieces.length >= 2) {
+          for (let i = pieces.length - 1; i >= 0; i--) {
+            if (/^\d{6}$/.test(pieces[i])) continue;
+            if (!state && /Bengal|Delhi|Maharashtra|Gujarat|Karnataka|Tamil|Uttar|Bihar|Rajasthan|Assam|Punjab|Haryana|Kerala|Odisha|Jharkhand|Madhya|Andhra|Telangana|Chhattisgarh|Goa|Himachal|Uttarakhand|Tripura|Meghalaya|Manipur|Nagaland|Mizoram|Sikkim|Arunachal|Jammu|Ladakh|Chandigarh|Puducherry/i.test(pieces[i])) {
+              state = pieces[i];
+              continue;
+            }
+            if (!city && pieces[i] !== state) {
+              city = pieces[i];
+              break;
+            }
+          }
+        }
+        return { street: clean, state, pincode, city };
+      }
+
+      function formatPartsAddress(p) {
+        if (!p) return '';
+        const base = String(p.street || '').trim();
+        const extras = [];
+        if (p.city && !base.toLowerCase().includes(p.city.toLowerCase())) extras.push(p.city);
+        if (p.state && !base.toLowerCase().includes(p.state.toLowerCase())) extras.push(p.state);
+        if (p.pincode && !base.includes(p.pincode)) extras.push(p.pincode);
+        return [base, ...extras].filter(Boolean).join(', ');
+      }
+
+      function refreshPartyAddrCards() {
+        const bText = document.getElementById('newPartyBillingAddress').value.trim();
+        const sText = document.getElementById('newPartyShippingAddress').value.trim();
+        const sName = partyShippingParts.name || document.getElementById('newPartyName').value.trim();
+        const bp = document.getElementById('billingAddrPreview');
+        const sp = document.getElementById('shippingAddrPreview');
+        if (bp) {
+          bp.textContent = bText || 'Tap to add / edit';
+          bp.className = bText ? 'text-[11px] text-slate-700 font-medium text-right truncate' : 'text-[11px] text-slate-400 text-right truncate';
+        }
+        if (sp) {
+          const disp = sText ? (sName ? `${sName} · ${sText}` : sText) : (bText ? 'Same as Billing' : 'Tap to add / edit');
+          sp.textContent = disp;
+          sp.className = (sText || bText) ? 'text-[11px] text-slate-700 font-medium text-right truncate' : 'text-[11px] text-slate-400 text-right truncate';
+        }
+      }
+
+      function openEditAddr(mode) {
+        editingAddrMode = mode;
+        const isShip = mode === 'shipping';
+        document.getElementById('editAddrModalTitle').textContent = isShip ? 'Edit Shipping Address' : 'Edit Billing Address';
+        document.getElementById('editAddrNameWrap').classList.toggle('hidden', !isShip);
+        const src = isShip
+          ? (partyShippingParts.street ? partyShippingParts : { ...partyBillingParts, name: document.getElementById('newPartyName').value.trim() })
+          : partyBillingParts;
+        document.getElementById('editAddrName').value = src.name || '';
+        document.getElementById('editAddrStreet').value = src.street || '';
+        document.getElementById('editAddrState').value = src.state || '';
+        document.getElementById('editAddrPincode').value = src.pincode || '';
+        document.getElementById('editAddrCity').value = src.city || '';
+        document.getElementById('editPartyAddrModal').classList.remove('hidden');
+        if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+      }
+
+      document.getElementById('openEditBillingBtn')?.addEventListener('click', () => openEditAddr('billing'));
+      document.getElementById('openEditShippingBtn')?.addEventListener('click', () => openEditAddr('shipping'));
+      document.getElementById('closeEditAddrBtn')?.addEventListener('click', () => {
+        document.getElementById('editPartyAddrModal').classList.add('hidden');
+      });
+      document.getElementById('saveEditAddrBtn')?.addEventListener('click', () => {
+        const street = document.getElementById('editAddrStreet').value.trim();
+        const state = document.getElementById('editAddrState').value.trim();
+        const pincode = document.getElementById('editAddrPincode').value.trim();
+        const city = document.getElementById('editAddrCity').value.trim();
+        const name = document.getElementById('editAddrName').value.trim();
+        if (editingAddrMode === 'billing') {
+          partyBillingParts = { street, state, pincode, city };
+          const full = formatPartsAddress(partyBillingParts);
+          document.getElementById('newPartyBillingAddress').value = full;
+          if (document.getElementById('newPartySameAddress').checked) {
+            partyShippingParts = { name: document.getElementById('newPartyName').value.trim(), ...partyBillingParts };
+            document.getElementById('newPartyShippingAddress').value = full;
+          }
+        } else {
+          partyShippingParts = { name, street, state, pincode, city };
+          const full = formatPartsAddress(partyShippingParts);
+          document.getElementById('newPartyShippingAddress').value = full;
+          document.getElementById('newPartySameAddress').checked = false;
+        }
+        refreshPartyAddrCards();
+        document.getElementById('editPartyAddrModal').classList.add('hidden');
+        showToast(`${editingAddrMode === 'billing' ? 'Billing' : 'Shipping'} address updated`, 'success');
+      });
+
+      document.getElementById('openAddPartyModalBtn').addEventListener('click', () => {
+        lastPartyFetchedGstin = '';
+        partyBillingParts = { street: '', state: '', pincode: '', city: '' };
+        partyShippingParts = { name: '', street: '', state: '', pincode: '', city: '' };
+        document.getElementById('newPartyBillingAddress').value = '';
+        document.getElementById('newPartyShippingAddress').value = '';
+        document.getElementById('newPartySameAddress').checked = true;
+        refreshPartyAddrCards();
+        document.getElementById('newPartyGstinHint').classList.add('hidden');
+        openModal('addPartyModal');
+      });
+      document.getElementById('closeAddPartyBtn').addEventListener('click', closeAllModals);
+
+      document.getElementById('addPartyForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('newPartyName').value.trim();
+        const phone = document.getElementById('newPartyPhone').value.trim();
+        const partyType = document.getElementById('newPartyType').value || 'Customer';
+        const gstin = document.getElementById('newPartyGstin').value.trim().toUpperCase();
+        const pan = document.getElementById('newPartyPan').value.trim().toUpperCase();
+        const billingAddress = document.getElementById('newPartyBillingAddress').value.trim();
+        const shippingAddress = document.getElementById('newPartySameAddress').checked
+          ? billingAddress
+          : document.getElementById('newPartyShippingAddress').value.trim();
+        if (!name) return;
+        appState.data.parties.unshift({
+          id: 'pty-' + Date.now(),
+          name,
+          phone: phone || '—',
+          partyType,
+          gstin,
+          pan,
+          billingAddress,
+          shippingAddress
+        });
+        saveData();
+        e.target.reset();
+        document.getElementById('newPartySameAddress').checked = true;
+        document.getElementById('newPartyGstinHint').classList.add('hidden');
+        closeAllModals();
+        renderPartiesGrid();
+        renderBillBuilderControls();
+        showToast(`Party ${name} details saved successfully`, 'success');
+      });
+
+      // Business settings modal
+      const openBiz = () => {
+        const b = appState.data.business;
+        document.getElementById('bizName').value = b.name || '';
+        document.getElementById('bizPhone').value = b.phone || '';
+        document.getElementById('bizGstin').value = b.gstin || '';
+        document.getElementById('bizAddress').value = b.address || '';
+        document.getElementById('bizUpi').value = b.upi || '';
+
+        openModal('businessSettingsModal');
+      };
+      document.getElementById('openBusinessSettingsBtn').addEventListener('click', openBiz);
+      document.getElementById('mobileSettingsBtn').addEventListener('click', openBiz);
+      document.getElementById('closeBusinessSettingsBtn').addEventListener('click', closeAllModals);
+
+      document.getElementById('businessSettingsForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        appState.data.business = {
+          name: document.getElementById('bizName').value.trim() || 'My Business',
+          phone: document.getElementById('bizPhone').value.trim(),
+          gstin: document.getElementById('bizGstin').value.trim().toUpperCase(),
+          address: document.getElementById('bizAddress').value.trim(),
+          upi: document.getElementById('bizUpi').value.trim(),
+          gstApiUrl: 'https://apnabills-v2.bikis8031.workers.dev/?gstin={GSTIN}',
+          payApiUrl: 'https://apnabills-app.bikis8031.workers.dev'
+        };
+        saveData();
+        renderBusinessHeaders();
+        closeAllModals();
+        showToast('Business profile saved!', 'success');
+      });
+
+      // Invoice preview & print
+      document.getElementById('closeInvoicePreviewBtn').addEventListener('click', closeAllModals);
+      document.getElementById('printInvoiceBtn').addEventListener('click', () => window.print());
+
+      // Backup & Restore JSON
+      document.getElementById('exportBackupBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(appState.data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `apnabill-backup-${todayISO()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Backup file downloaded', 'success');
+      });
+
+      document.getElementById('importBackupInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            if (parsed && parsed.business && Array.isArray(parsed.invoices)) {
+              appState.data = parsed;
+              saveData();
+              renderBusinessHeaders();
+              switchTab(appState.activeTab);
+              showToast('Backup restored successfully!', 'success');
+            } else {
+              showToast('Invalid backup file format', 'error');
+            }
+          } catch (err) {
+            showToast('Could not read backup file', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+    }
+
+
+    loadData();
+    renderBusinessHeaders();
+    bindEvents();
+    switchTab('dashboard');
+  </script>
+
+  <!-- Pro Subscription Modal (Razorpay Automatic Payment — Zero Screenshots) -->
+  <div id="subscriptionModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] overflow-y-auto">
+      <div class="bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-700 px-6 py-5 text-white">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold tracking-wide uppercase">Apna Bills Pro</span>
+            <h2 class="text-xl font-extrabold mt-2">Choose Your Plan</h2>
+            <p class="text-xs text-indigo-100 mt-1">Instant automatic unlock via Razorpay (UPI, GPay, PhonePe, Card). No screenshots needed.</p>
+          </div>
+          <button id="closeSubscriptionModalBtn" type="button" class="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+      </div>
+
+      <div class="p-5 sm:p-6 space-y-5">
+        <div id="subModalStatusBox" class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-center justify-between gap-2">
+          <span id="subModalStatusLabel" class="font-semibold">5-Day Free Trial active</span>
+          <span id="subModalExpiryLabel" class="text-slate-500"></span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3">
+          <!-- Monthly Plan: Pro -->
+          <button type="button" data-plan="pro" class="sub-plan-card text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-indigo-400 transition bg-white relative">
+            <span class="absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow-sm">FIRST ₹50 OFF</span>
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-slate-700 uppercase tracking-wide">Apna Bills Pro · 1 Month</div>
+                <p class="text-[11px] text-slate-500 mt-0.5">Then ₹99/month AutoPay · Cancel anytime</p>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="text-2xl font-extrabold text-slate-900">₹49</span>
+                <span class="block text-[11px] font-semibold text-slate-400 line-through">₹99</span>
+              </div>
+            </div>
+          </button>
+
+          <!-- 6-Month Plan: Ultra Pro -->
+          <button type="button" data-plan="ultrapro" class="sub-plan-card text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-indigo-400 transition bg-white relative">
+            <span class="absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-sky-600 text-white text-[10px] font-bold shadow-sm">FIRST ₹100 OFF</span>
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-sky-700 uppercase tracking-wide">Apna Bills Ultra Pro · 6 Months</div>
+                <p class="text-[11px] text-slate-500 mt-0.5">Then ₹599/6 months AutoPay · Cancel anytime</p>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="text-2xl font-extrabold text-slate-900">₹499</span>
+                <span class="block text-[11px] font-semibold text-slate-400 line-through">₹599</span>
+              </div>
+            </div>
+          </button>
+
+          <!-- Yearly Plan: Premium -->
+          <button type="button" data-plan="premium" class="sub-plan-card text-left p-4 rounded-2xl border-2 border-indigo-600 bg-indigo-50/40 transition relative">
+            <span class="absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow-sm">BEST · ₹200 OFF</span>
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-indigo-700 uppercase tracking-wide">Apna Bills Premium · 1 Year</div>
+                <p class="text-[11px] text-slate-600 mt-0.5">Then ₹1,199/year AutoPay · Cancel anytime</p>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="text-2xl font-extrabold text-slate-900">₹999</span>
+                <span class="block text-[11px] font-semibold text-slate-400 line-through">₹1,199</span>
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <div>
+          <label for="subPhoneInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Mobile Number (for automatic activation &amp; restore)</label>
+          <div class="flex gap-2">
+            <input id="subPhoneInput" type="tel" maxlength="10" inputmode="numeric" placeholder="Enter 10-digit mobile number" class="flex-1 px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+            <button id="restoreSubBtn" type="button" class="px-3.5 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap">Restore</button>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1">Use the same mobile number to restore your Pro plan after reinstalling the app or changing phones.</p>
+        </div>
+
+        <button id="payRazorpayBtn" type="button" class="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
+          <i data-lucide="shield-check" class="w-4 h-4"></i>
+          <span id="payRazorpayBtnLabel">Pay ₹999 for 1 Year (Razorpay)</span>
+        </button>
+
+        <p id="subPayHint" class="text-[11px] text-center text-slate-500">Secured by Razorpay. Plan unlocks automatically after payment verification.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const SUB_STORAGE_KEY = 'apnabill_sub_v2';
+      const SESSION_KEY = 'apnabill_current_user_v1';
+      const ACCOUNTS_KEY = 'apnabill_accounts_v1';
+      const TRIAL_DAYS = 5;
+      const PLAN_META = {
+        pro: { id: 'pro', label: 'Apna Bills Pro', amountText: '₹49', days: 30, btnText: 'Start Pro @ ₹49 (AutoPay ₹99/mo)' },
+        ultrapro: { id: 'ultrapro', label: 'Apna Bills Ultra Pro', amountText: '₹499', days: 180, btnText: 'Start Ultra Pro @ ₹499 (AutoPay ₹599/6m)' },
+        premium: { id: 'premium', label: 'Apna Bills Premium', amountText: '₹999', days: 365, btnText: 'Start Premium @ ₹999 (AutoPay ₹1,199/yr)' }
+      };
+      let selectedPlan = 'premium';
+
+      function getLoggedInUser() {
+        try {
+          const phone = JSON.parse(localStorage.getItem(SESSION_KEY) || '""');
+          if (!phone) return null;
+          const accounts = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '{}');
+          return accounts[phone] || null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function loadSub() {
+        try {
+          const raw = localStorage.getItem(SUB_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') return parsed;
+          }
+        } catch (e) {}
+        return { trialStart: 0, activeUntil: 0, plan: '', phone: '' };
+      }
+
+      function saveSub(sub) {
+        try {
+          localStorage.setItem(SUB_STORAGE_KEY, JSON.stringify(sub));
+        } catch (e) {}
+      }
+
+      function getPayApiBase() {
+        const custom = (typeof appState !== 'undefined' && appState.data?.business?.payApiUrl) || 'https://apnabills-app.bikis8031.workers.dev';
+        return custom.trim().replace(/\/+$/, '');
+      }
+
+      function formatDateShort(ts) {
+        return new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+      }
+
+      function getSubStatus() {
+        const user = getLoggedInUser();
+        const sub = loadSub();
+        const now = Date.now();
+
+        // Active paid Pro plan always wins
+        if (sub.activeUntil && sub.activeUntil > now && (!user || !sub.phone || sub.phone === user.phone)) {
+          const daysLeft = Math.max(1, Math.ceil((sub.activeUntil - now) / 86400000));
+          return { state: 'pro', user, sub, daysLeft, expiryText: formatDateShort(sub.activeUntil) };
+        }
+
+        // Strict rule: NO free trial until user signs up!
+        if (!user) {
+          return { state: 'guest', user: null, sub, daysLeft: 0, expiryText: '' };
+        }
+
+        const trialStart = sub.trialStart || user.trialStart || 0;
+        if (!trialStart) {
+          return { state: 'expired', user, sub, daysLeft: 0, expiryText: 'Previous trial used' };
+        }
+        const trialEnd = trialStart + TRIAL_DAYS * 86400000;
+        if (trialEnd > now) {
+          const daysLeft = Math.max(1, Math.ceil((trialEnd - now) / 86400000));
+          return { state: 'trial', user, sub, daysLeft, expiryText: formatDateShort(trialEnd) };
+        }
+        return { state: 'expired', user, sub, daysLeft: 0, expiryText: formatDateShort(trialEnd) };
+      }
+
+      function canExportPdf() {
+        const st = getSubStatus();
+        return st.state === 'trial' || st.state === 'pro';
+      }
+
+      function requireAccessForPdf() {
+        const st = getSubStatus();
+        if (st.state === 'trial' || st.state === 'pro') return true;
+        if (st.state === 'guest') {
+          showToast('Please Sign Up first to start your 5-Day Free Trial and download PDF.', 'error');
+          document.getElementById('openAuthBtn')?.click();
+          return false;
+        }
+        showToast('Your 5-Day Free Trial has ended. Please recharge to download or print PDF.', 'error');
+        openSubModal();
+        return false;
+      }
+
+      function renderSubUI() {
+        const st = getSubStatus();
+        const banner = document.getElementById('subStatusBanner');
+        const badge = document.getElementById('subStatusBadge');
+        const text = document.getElementById('subStatusText');
+        const btn = document.getElementById('openSubscriptionBtn');
+        const frontNotice = document.getElementById('frontRechargeNotice');
+        const modalLabel = document.getElementById('subModalStatusLabel');
+        const modalExpiry = document.getElementById('subModalExpiryLabel');
+
+        if (!banner || !badge || !text || !btn) return;
+        if (frontNotice) frontNotice.classList.add('hidden');
+
+        if (st.state === 'pro') {
+          banner.className = 'no-print flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 text-slate-800 shadow-sm';
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white whitespace-nowrap';
+          badge.textContent = 'PRO ACTIVE';
+          text.textContent = `Plan valid till ${st.expiryText} (${st.daysLeft} day${st.daysLeft > 1 ? 's' : ''} left). Unlimited PDF invoices enabled.`;
+          btn.textContent = 'Extend Plan';
+          btn.className = 'px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap';
+          if (modalLabel) modalLabel.textContent = `Pro Active (${st.sub.plan === 'yearly' ? '1-Year' : 'Monthly'})`;
+          if (modalExpiry) modalExpiry.textContent = `Valid till ${st.expiryText}`;
+        } else if (st.state === 'trial') {
+          banner.className = 'no-print flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-indigo-200 bg-indigo-50/80 text-slate-800 shadow-sm';
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-600 text-white whitespace-nowrap';
+          badge.textContent = `${st.daysLeft}d Free Trial`;
+          text.textContent = `Free Trial ends on ${st.expiryText}. Pro: ₹49 first (₹99/mo) · Ultra Pro: ₹499 · Premium: ₹999/yr.`;
+          btn.textContent = 'Upgrade Pro';
+          btn.className = 'px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap';
+          if (modalLabel) modalLabel.textContent = `5-Day Free Trial (${st.daysLeft} day${st.daysLeft > 1 ? 's' : ''} left)`;
+          if (modalExpiry) modalExpiry.textContent = `Ends ${st.expiryText}`;
+        } else if (st.state === 'guest') {
+          banner.className = 'no-print flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-indigo-200 bg-indigo-50/80 text-slate-800 shadow-sm';
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-900 text-white whitespace-nowrap';
+          badge.textContent = 'Sign Up';
+          text.textContent = 'Create your free account to unlock your 5-Day Free Trial (1 trial per mobile number).';
+          btn.textContent = 'Sign Up Free';
+          btn.className = 'px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap';
+          if (modalLabel) modalLabel.textContent = 'Sign up required for free trial';
+          if (modalExpiry) modalExpiry.textContent = '₹99/mo or ₹999/yr';
+        } else {
+          banner.className = 'no-print flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-amber-300 bg-amber-50 text-slate-800 shadow-sm';
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-600 text-white whitespace-nowrap';
+          badge.textContent = 'Recharge Due';
+          text.textContent = 'Your 5-day free trial ended. Recharge to Print, save Image, or download PDF invoices.';
+          btn.textContent = 'Recharge Now';
+          btn.className = 'px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition shadow-sm whitespace-nowrap';
+          if (frontNotice) frontNotice.classList.remove('hidden');
+          if (modalLabel) modalLabel.textContent = 'Free trial ended — Recharge required';
+          if (modalExpiry) modalExpiry.textContent = st.expiryText ? `Ended ${st.expiryText}` : '';
+        }
+      }
+
+      function selectPlan(planId) {
+        selectedPlan = PLAN_META[planId] ? planId : 'yearly';
+        document.querySelectorAll('.sub-plan-card').forEach((card) => {
+          const isSelected = card.getAttribute('data-plan') === selectedPlan;
+          card.classList.toggle('border-indigo-600', isSelected);
+          card.classList.toggle('bg-indigo-50/40', isSelected);
+          card.classList.toggle('border-slate-200', !isSelected);
+          card.classList.toggle('bg-white', !isSelected);
+        });
+        const lbl = document.getElementById('payRazorpayBtnLabel');
+        if (lbl) lbl.textContent = PLAN_META[selectedPlan].btnText;
+      }
+
+      function openSubModal() {
+        const sub = loadSub();
+        const user = getLoggedInUser();
+        const phoneInput = document.getElementById('subPhoneInput');
+        if (phoneInput && !phoneInput.value) {
+          phoneInput.value = user?.phone || sub.phone || '';
+        }
+        renderSubUI();
+        selectPlan(selectedPlan);
+        if (typeof openModal === 'function') openModal('subscriptionModal');
+        if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+      }
+
+      function isAndroidWebView() {
+        const ua = navigator.userAgent || '';
+        return /; wv\)/i.test(ua) || (/Android/i.test(ua) && /Version\/\d+\.\d+/i.test(ua) && !/Chrome\/\d+\.\d+\.\d+\.\d+ Mobile Safari/i.test(ua) === false && /; wv/i.test(ua));
+      }
+
+      async function tryNativeShareFile(blob, filename, mimeType) {
+        try {
+          if (typeof navigator.share !== 'function' || typeof File === 'undefined') return false;
+          const file = new File([blob], filename, { type: mimeType });
+          if (navigator.canShare && !navigator.canShare({ files: [file] })) return false;
+          await navigator.share({ files: [file], title: filename });
+          return true;
+        } catch (e) {
+          if (e && e.name === 'AbortError') return true; // user closed share sheet intentionally
+          return false;
+        }
+      }
+
+      function showImageSaveOverlay(dataUrl, filename) {
+        let ov = document.getElementById('wvImageSaveOverlay');
+        if (ov) ov.remove();
+        ov = document.createElement('div');
+        ov.id = 'wvImageSaveOverlay';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:12px;';
+        ov.innerHTML = `
+          <div style="background:#fff;border-radius:16px;padding:12px;max-width:96vw;max-height:74vh;overflow:auto;text-align:center;">
+            <p style="font-size:12px;font-weight:700;color:#1e293b;margin:0 0 8px;">Long-press image to Save / Share</p>
+            <img src="${dataUrl}" alt="${filename}" style="max-width:100%;height:auto;border:1px solid #e2e8f0;border-radius:8px;display:block;margin:0 auto;" />
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+            <a href="${dataUrl}" download="${filename}" style="background:#4f46e5;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;font-weight:700;text-decoration:none;">Download PNG</a>
+            <button type="button" id="closeWvImgBtn" style="background:#e2e8f0;color:#0f172a;padding:10px 18px;border-radius:10px;font-size:13px;font-weight:700;border:none;cursor:pointer;">Close</button>
+          </div>
+        `;
+        document.body.appendChild(ov);
+        document.getElementById('closeWvImgBtn')?.addEventListener('click', () => ov.remove());
+      }
+
+      // Gate PDF Print / Download button cleanly — Android WebView safe!
+      const oldPrintBtn = document.getElementById('printInvoiceBtn');
+      if (oldPrintBtn) {
+        const gatedPrintBtn = oldPrintBtn.cloneNode(true);
+        oldPrintBtn.parentNode.replaceChild(gatedPrintBtn, oldPrintBtn);
+        gatedPrintBtn.addEventListener('click', async () => {
+          if (!requireAccessForPdf()) return;
+          if (/; wv\)/i.test(navigator.userAgent || '')) {
+            // Android WebView ignores window.print() — share/save as image so user can print via Android Share/Print!
+            showToast('Opening Share/Save image for printing...', 'info');
+            document.getElementById('downloadImageBtn')?.click();
+            return;
+          }
+          try {
+            window.print();
+          } catch (e) {
+            showToast('Print not supported here. Use Image or PDF button.', 'error');
+          }
+        });
+      }
+
+      function getInvoiceFilename(ext) {
+        const text = (document.getElementById('printableInvoiceArea')?.innerText || '');
+        const m = text.match(/INV-[A-Z0-9-]+/i);
+        const base = m ? m[0] : `ApnaBills-Invoice-${new Date().toISOString().slice(0, 10)}`;
+        return `${base}.${ext}`;
+      }
+
+      async function captureInvoiceCanvas() {
+        const area = document.getElementById('printableInvoiceArea');
+        if (!area) throw new Error('Invoice preview not found');
+        if (typeof window.html2canvas === 'undefined') {
+          throw new Error('Image/PDF library did not load. Check your internet connection.');
+        }
+        return await window.html2canvas(area, {
+          scale: 2,
+          backgroundColor: '#ffffff',
+          useCORS: true,
+          windowWidth: Math.max(area.scrollWidth, 720)
+        });
+      }
+
+      document.getElementById('shareInvoiceBtn')?.addEventListener('click', async () => {
+        if (!requireAccessForPdf()) return;
+        const btn = document.getElementById('shareInvoiceBtn');
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.textContent = 'Sharing...';
+        try {
+          const canvas = await captureInvoiceCanvas();
+          const filename = getInvoiceFilename('png');
+          const dataUrl = canvas.toDataURL('image/png');
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+          const shareText = (document.getElementById('previewWhatsappBtn')?.href || '').includes('text=')
+            ? decodeURIComponent(document.getElementById('previewWhatsappBtn').href.split('text=')[1] || '')
+            : 'Invoice from Apna Bills';
+
+          if (window.apnaBillsNativeShare) {
+            const shared = await window.apnaBillsNativeShare(dataUrl, filename, 'image/png', shareText);
+            if (shared) {
+              showToast('Invoice photo shared!', 'success');
+              return;
+            }
+          }
+
+          if (blob && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+            const file = new File([blob], filename, { type: 'image/png' });
+            try {
+              if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+                await navigator.share({ files: [file], title: filename, text: shareText });
+                showToast('Invoice shared!', 'success');
+                return;
+              }
+            } catch (e) {
+              if (e && e.name === 'AbortError') return;
+            }
+          }
+
+          if (typeof navigator.share === 'function') {
+            try {
+              await navigator.share({ title: filename, text: shareText });
+              showToast('Invoice details shared!', 'success');
+              return;
+            } catch (e) {
+              if (e && e.name === 'AbortError') return;
+            }
+          }
+
+          showImageSaveOverlay(dataUrl, filename);
+          showToast('Long-press image to Share or Save!', 'info');
+        } catch (err) {
+          showToast(err?.message || 'Could not share invoice', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = oldHtml;
+          if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+        }
+      });
+
+      document.getElementById('downloadImageBtn')?.addEventListener('click', async () => {
+        if (!requireAccessForPdf()) return;
+        const btn = document.getElementById('downloadImageBtn');
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        try {
+          const canvas = await captureInvoiceCanvas();
+          const filename = getInvoiceFilename('png');
+          const dataUrl = canvas.toDataURL('image/png');
+          if (window.apnaBillsNativeSave) {
+            const nat = await window.apnaBillsNativeSave(dataUrl, filename, 'image/png');
+            if (nat && nat.ok) {
+              showToast('Saved to Phone: ' + nat.path, 'success');
+              return;
+            }
+          }
+
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+
+          if (blob && await tryNativeShareFile(blob, filename, 'image/png')) {
+            showToast('Invoice image ready to Save / Share!', 'success');
+            return;
+          }
+
+          const isWv = /; wv\)/i.test(navigator.userAgent || '');
+          if (isWv) {
+            showImageSaveOverlay(dataUrl, filename);
+            showToast('Long-press the image to Save to Gallery!', 'info');
+            return;
+          }
+
+          const a = document.createElement('a');
+          a.href = dataUrl;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          showToast('Invoice image (PNG) downloaded!', 'success');
+        } catch (err) {
+          showToast(err?.message || 'Could not save invoice image', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = oldHtml;
+          if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+        }
+      });
+
+      document.getElementById('downloadPdfBtn')?.addEventListener('click', async () => {
+        if (!requireAccessForPdf()) return;
+        const btn = document.getElementById('downloadPdfBtn');
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        try {
+          if (!window.jspdf || !window.jspdf.jsPDF) {
+            throw new Error('PDF library did not load. Check your internet connection.');
+          }
+          const canvas = await captureInvoiceCanvas();
+          const imgData = canvas.toDataURL('image/png');
+          const { jsPDF } = window.jspdf;
+          const pdf = new jsPDF('p', 'mm', 'a4');
+          const pageW = pdf.internal.pageSize.getWidth();
+          const pageH = pdf.internal.pageSize.getHeight();
+          const margin = 8;
+          const imgW = pageW - margin * 2;
+          const imgH = (canvas.height * imgW) / canvas.width;
+
+          let heightLeft = imgH;
+          let position = margin;
+          pdf.addImage(imgData, 'PNG', margin, position, imgW, imgH);
+          heightLeft -= (pageH - margin * 2);
+
+          while (heightLeft > 0) {
+            position = heightLeft - imgH + margin;
+            pdf.addPage();
+            pdf.addImage(imgData, 'PNG', margin, position, imgW, imgH);
+            heightLeft -= (pageH - margin * 2);
+          }
+
+          const filename = getInvoiceFilename('pdf');
+          if (window.apnaBillsNativeSave) {
+            const pdfDataUri = pdf.output('datauristring');
+            const nat = await window.apnaBillsNativeSave(pdfDataUri, filename, 'application/pdf');
+            if (nat && nat.ok) {
+              showToast('PDF saved to Phone: ' + nat.path, 'success');
+              return;
+            }
+          }
+
+          const pdfBlob = pdf.output('blob');
+
+          if (pdfBlob && await tryNativeShareFile(pdfBlob, filename, 'application/pdf')) {
+            showToast('Invoice PDF ready to Save / Share!', 'success');
+            return;
+          }
+
+          const isWv = /; wv\)/i.test(navigator.userAgent || '');
+          if (isWv) {
+            showImageSaveOverlay(imgData, getInvoiceFilename('png'));
+            showToast('PDF download blocked in APK — long-press image to Save or open in Chrome for PDF.', 'info');
+            return;
+          }
+
+          pdf.save(filename);
+          showToast('Invoice PDF downloaded!', 'success');
+        } catch (err) {
+          showToast(err?.message || 'Could not save invoice PDF', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = oldHtml;
+          if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+        }
+      });
+
+      async function restorePlan() {
+        const phone = (document.getElementById('subPhoneInput').value || '').replace(/\D/g, '').slice(-10);
+        if (!/^[6-9][0-9]{9}$/.test(phone)) {
+          showToast('Please enter a valid 10-digit mobile number', 'error');
+          return;
+        }
+        const apiBase = getPayApiBase();
+        if (!apiBase) {
+          showToast('Payment backend URL is not connected yet. Deploy apnabills-pay Worker first.', 'error');
+          return;
+        }
+        const restoreBtn = document.getElementById('restoreSubBtn');
+        restoreBtn.disabled = true;
+        restoreBtn.textContent = 'Checking...';
+        try {
+          const res = await fetch(`${apiBase}/status?phone=${encodeURIComponent(phone)}`);
+          const data = await res.json();
+          if (data.active && data.subscription?.activeUntil) {
+            const sub = loadSub();
+            sub.phone = phone;
+            sub.plan = data.subscription.plan || 'monthly';
+            sub.activeUntil = data.subscription.activeUntil;
+            saveSub(sub);
+            renderSubUI();
+            showToast('Pro plan restored successfully!', 'success');
+          } else {
+            showToast('No active Pro plan found for this number', 'error');
+          }
+        } catch (err) {
+          showToast('Could not reach payment server', 'error');
+        } finally {
+          restoreBtn.disabled = false;
+          restoreBtn.textContent = 'Restore';
+        }
+      }
+
+      async function startRazorpayPayment() {
+        const phone = (document.getElementById('subPhoneInput').value || '').replace(/\D/g, '').slice(-10);
+        if (!/^[6-9][0-9]{9}$/.test(phone)) {
+          showToast('Please enter a valid 10-digit mobile number first', 'error');
+          return;
+        }
+        const apiBase = getPayApiBase();
+        if (!apiBase) {
+          showToast('Please deploy apnabills-pay Worker & add its URL in Business Settings first', 'error');
+          return;
+        }
+        if (typeof window.Razorpay === 'undefined') {
+          showToast('Razorpay Checkout could not load. Check your internet connection.', 'error');
+          return;
+        }
+
+        const payBtn = document.getElementById('payRazorpayBtn');
+        const payLbl = document.getElementById('payRazorpayBtnLabel');
+        const originalText = PLAN_META[selectedPlan].btnText;
+        payBtn.disabled = true;
+        payLbl.textContent = 'Creating order...';
+
+        try {
+          const orderRes = await fetch(`${apiBase}/create-subscription`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ plan: selectedPlan, phone })
+          });
+          const order = await orderRes.json();
+          if (!orderRes.ok || !order.subscriptionId || !order.keyId) {
+            throw new Error(order.error || 'Could not start Razorpay AutoPay');
+          }
+
+          const options = {
+            key: order.keyId,
+            subscription_id: order.subscriptionId,
+            name: 'Apna Bills',
+            description: `${order.planLabel} — First offer, then AutoPay`,
+            prefill: { contact: phone },
+            theme: { color: '#4f46e5' },
+            handler: async function (response) {
+              payLbl.textContent = 'Verifying AutoPay...';
+              try {
+                const verifyRes = await fetch(`${apiBase}/verify`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    razorpay_subscription_id: response.razorpay_subscription_id,
+                    razorpay_payment_id: response.razorpay_payment_id,
+                    razorpay_signature: response.razorpay_signature,
+                    phone,
+                    plan: selectedPlan
+                  })
+                });
+                const verified = await verifyRes.json();
+                if (!verifyRes.ok || !verified.verified) {
+                  throw new Error(verified.error || 'Payment verification failed');
+                }
+                const sub = loadSub();
+                sub.phone = phone;
+                sub.plan = verified.subscription.plan;
+                sub.activeUntil = verified.subscription.activeUntil;
+                saveSub(sub);
+                renderSubUI();
+                if (typeof closeAllModals === 'function') closeAllModals();
+                showToast('Payment verified! Apna Bills Pro unlocked.', 'success');
+              } catch (vErr) {
+                showToast(vErr.message || 'Verification failed. Contact support with Payment ID.', 'error');
+              } finally {
+                payBtn.disabled = false;
+                payLbl.textContent = originalText;
+              }
+            },
+            modal: {
+              ondismiss: function () {
+                payBtn.disabled = false;
+                payLbl.textContent = originalText;
+              }
+            }
+          };
+
+          const rzp = new window.Razorpay(options);
+          rzp.on('payment.failed', function (resp) {
+            showToast(resp?.error?.description || 'Payment failed', 'error');
+            payBtn.disabled = false;
+            payLbl.textContent = originalText;
+          });
+          rzp.open();
+        } catch (err) {
+          showToast(err.message || 'Could not start payment', 'error');
+          payBtn.disabled = false;
+          payLbl.textContent = originalText;
+        }
+      }
+
+      document.getElementById('openSubscriptionBtn')?.addEventListener('click', () => {
+        const st = getSubStatus();
+        if (st.state === 'guest') {
+          document.getElementById('openAuthBtn')?.click();
+          return;
+        }
+        openSubModal();
+      });
+      document.getElementById('frontRechargeBtn')?.addEventListener('click', openSubModal);
+      document.getElementById('closeSubscriptionModalBtn')?.addEventListener('click', () => {
+        if (typeof closeAllModals === 'function') closeAllModals();
+      });
+      document.querySelectorAll('.sub-plan-card').forEach((card) => {
+        card.addEventListener('click', () => selectPlan(card.getAttribute('data-plan')));
+      });
+      document.getElementById('restoreSubBtn')?.addEventListener('click', restorePlan);
+      document.getElementById('payRazorpayBtn')?.addEventListener('click', startRazorpayPayment);
+
+      window.apnaBillsCanExportPdf = canExportPdf;
+      window.apnaBillsOpenSubModal = openSubModal;
+
+      renderSubUI();
+      if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+
+      // Auto-show Recharge notification popup on front page when signed-in user's trial has ended
+      const initialStatus = getSubStatus();
+      if (initialStatus.state === 'expired') {
+        setTimeout(() => openSubModal(), 450);
+      }
+    })();
+  </script>
+
+
+  <!-- Sign Up / Login Modal (1 Mobile Number = 1 Free Trial) -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] overflow-y-auto">
+      <div class="bg-gradient-to-br from-slate-900 via-indigo-900 to-indigo-700 px-6 py-5 text-white">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold tracking-wide uppercase">Apna Bills Account</span>
+            <h2 id="authModalTitle" class="text-xl font-extrabold mt-2">Create Your Free ID</h2>
+            <p class="text-xs text-indigo-100 mt-1">1 mobile number = 1 free 5-day trial. Linked to your Pro plan.</p>
+          </div>
+          <button id="closeAuthModalBtn" type="button" class="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+      </div>
+
+      <div class="p-5 sm:p-6">
+        <!-- Logged-in Account View -->
+        <div id="authProfileView" class="hidden space-y-4">
+          <div class="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center gap-3">
+            <div id="authAvatar" class="w-11 h-11 rounded-2xl bg-indigo-600 text-white font-extrabold text-base flex items-center justify-center shrink-0">U</div>
+            <div class="min-w-0">
+              <div id="authProfileName" class="text-sm font-bold text-slate-900 truncate">User Name</div>
+              <div id="authProfilePhone" class="text-xs text-slate-600 font-mono"></div>
+              <div id="authProfileShop" class="text-xs text-indigo-700 font-medium truncate mt-0.5"></div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="authGoToPlanBtn" type="button" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">Manage Pro Plan</button>
+            <button id="authLogoutBtn" type="button" class="py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">Log Out</button>
+          </div>
+          <p class="text-[11px] text-slate-500 text-center">Your mobile number is locked to a single 5-day free trial and linked to Razorpay Pro plans.</p>
+        </div>
+
+        <!-- Auth Tabs View -->
+        <div id="authFormsView" class="space-y-4">
+          <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100">
+            <button id="tabSignupBtn" type="button" class="py-2 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition">Sign Up</button>
+            <button id="tabLoginBtn" type="button" class="py-2 rounded-lg text-xs font-bold text-slate-600 transition">Login</button>
+          </div>
+
+          <!-- Sign Up Form -->
+          <form id="signupForm" class="space-y-3">
+            <div>
+              <label for="signupName" class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+              <input id="signupName" type="text" required placeholder="e.g. Rahul Sharma" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="signupShop" class="block text-xs font-semibold text-slate-700 mb-1">Shop / Business Name</label>
+              <input id="signupShop" type="text" required placeholder="e.g. Sharma Traders" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="signupPhone" class="block text-xs font-semibold text-slate-700 mb-1">Mobile Number (10 digits)</label>
+              <input id="signupPhone" type="tel" required maxlength="10" inputmode="numeric" placeholder="e.g. 9876543210" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="signupPin" class="block text-xs font-semibold text-slate-700 mb-1">Create PIN / Password (4–12 chars)</label>
+              <input id="signupPin" type="password" required minlength="4" maxlength="12" placeholder="Set a secure PIN" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+            </div>
+            <button type="submit" class="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md transition">Create Account &amp; Start 5-Day Trial</button>
+          </form>
+
+          <!-- Login Form -->
+          <form id="loginForm" class="hidden space-y-3">
+            <div>
+              <label for="loginPhone" class="block text-xs font-semibold text-slate-700 mb-1">Registered Mobile Number</label>
+              <input id="loginPhone" type="tel" required maxlength="10" inputmode="numeric" placeholder="Enter 10-digit mobile number" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="loginPin" class="block text-xs font-semibold text-slate-700 mb-1">PIN / Password</label>
+              <input id="loginPin" type="password" required minlength="4" maxlength="12" placeholder="Enter your PIN" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+            </div>
+            <button type="submit" class="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-md transition">Login to Apna Bills</button>
+          </form>
+
+          <p class="text-[11px] text-center text-slate-500">1 mobile number gets 1 free 5-day trial. Accounts save on this device until cloud auth is linked.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const ACCOUNTS_KEY = 'apnabill_accounts_v1';
+      const SESSION_KEY = 'apnabill_current_user_v1';
+      const TRIAL_PHONES_KEY = 'apnabill_trial_phones_v1';
+      const SUB_STORAGE_KEY = 'apnabill_sub_v2';
+
+      function readJson(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      }
+      function writeJson(key, val) {
+        try {
+          localStorage.setItem(key, JSON.stringify(val));
+        } catch (e) {}
+      }
+
+      async function hashSecret(str) {
+        try {
+          if (window.crypto && window.crypto.subtle) {
+            const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode('ab_' + str));
+            return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+          }
+        } catch (e) {}
+        return btoa(unescape(encodeURIComponent('ab_' + str)));
+      }
+
+      function getCurrentUser() {
+        const phone = readJson(SESSION_KEY, '');
+        if (!phone) return null;
+        const accounts = readJson(ACCOUNTS_KEY, {});
+        return accounts[phone] || null;
+      }
+
+      function syncPhoneToSub(phone) {
+        const subPhoneInput = document.getElementById('subPhoneInput');
+        if (subPhoneInput && phone) subPhoneInput.value = phone;
+      }
+
+      function renderAuthHeader() {
+        const user = getCurrentUser();
+        const label = document.getElementById('openAuthBtnLabel');
+        if (!label) return;
+        if (user) {
+          const firstName = (user.name || 'Account').split(' ')[0];
+          label.textContent = firstName;
+          syncPhoneToSub(user.phone);
+        } else {
+          label.textContent = 'Sign Up';
+        }
+      }
+
+      function switchAuthTab(mode) {
+        const isSignup = mode === 'signup';
+        document.getElementById('signupForm').classList.toggle('hidden', !isSignup);
+        document.getElementById('loginForm').classList.toggle('hidden', isSignup);
+        const sBtn = document.getElementById('tabSignupBtn');
+        const lBtn = document.getElementById('tabLoginBtn');
+        if (isSignup) {
+          sBtn.className = 'py-2 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition';
+          lBtn.className = 'py-2 rounded-lg text-xs font-bold text-slate-600 transition';
+          document.getElementById('authModalTitle').textContent = 'Create Your Free ID';
+        } else {
+          lBtn.className = 'py-2 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition';
+          sBtn.className = 'py-2 rounded-lg text-xs font-bold text-slate-600 transition';
+          document.getElementById('authModalTitle').textContent = 'Welcome Back';
+        }
+      }
+
+      function openAuthModal(defaultTab) {
+        const user = getCurrentUser();
+        const profileView = document.getElementById('authProfileView');
+        const formsView = document.getElementById('authFormsView');
+
+        if (user) {
+          profileView.classList.remove('hidden');
+          formsView.classList.add('hidden');
+          document.getElementById('authModalTitle').textContent = 'My Account';
+          document.getElementById('authAvatar').textContent = (user.name || 'U').charAt(0).toUpperCase();
+          document.getElementById('authProfileName').textContent = user.name;
+          document.getElementById('authProfilePhone').textContent = `+91 ${user.phone}`;
+          document.getElementById('authProfileShop').textContent = user.shopName || '';
+        } else {
+          profileView.classList.add('hidden');
+          formsView.classList.remove('hidden');
+          switchAuthTab(defaultTab || 'signup');
+        }
+        if (typeof openModal === 'function') openModal('authModal');
+        if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+      }
+
+      document.getElementById('openAuthBtn')?.addEventListener('click', () => openAuthModal('signup'));
+      document.getElementById('closeAuthModalBtn')?.addEventListener('click', () => {
+        if (typeof closeAllModals === 'function') closeAllModals();
+      });
+      document.getElementById('tabSignupBtn')?.addEventListener('click', () => switchAuthTab('signup'));
+      document.getElementById('tabLoginBtn')?.addEventListener('click', () => switchAuthTab('login'));
+
+      document.getElementById('authGoToPlanBtn')?.addEventListener('click', () => {
+        if (typeof closeAllModals === 'function') closeAllModals();
+        document.getElementById('openSubscriptionBtn')?.click();
+      });
+
+      document.getElementById('authLogoutBtn')?.addEventListener('click', () => {
+        writeJson(SESSION_KEY, '');
+        renderAuthHeader();
+        if (typeof closeAllModals === 'function') closeAllModals();
+        showToast('Logged out successfully', 'success');
+      });
+
+      document.getElementById('signupForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('signupName').value.trim();
+        const shopName = document.getElementById('signupShop').value.trim();
+        const phone = (document.getElementById('signupPhone').value || '').replace(/\D/g, '').slice(-10);
+        const pin = document.getElementById('signupPin').value;
+
+        if (!/^[6-9][0-9]{9}$/.test(phone)) {
+          showToast('Please enter a valid 10-digit Indian mobile number', 'error');
+          return;
+        }
+        if (pin.length < 4) {
+          showToast('PIN must be at least 4 characters', 'error');
+          return;
+        }
+
+        const accounts = readJson(ACCOUNTS_KEY, {});
+        if (accounts[phone]) {
+          showToast('This mobile number is already registered. Please Login.', 'error');
+          switchAuthTab('login');
+          document.getElementById('loginPhone').value = phone;
+          return;
+        }
+
+        const CLOUD_API = 'https://apnabills-app.bikis8031.workers.dev';
+        const trialPhones = readJson(TRIAL_PHONES_KEY, {});
+        const alreadyUsedTrial = Boolean(trialPhones[phone]);
+        const now = Date.now();
+        const pinHash = await hashSecret(pin);
+        let cloudUser = null;
+
+        try {
+          const cr = await fetch(`${CLOUD_API}/auth/signup`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, shopName, phone, pinHash })
+          });
+          const cd = await cr.json();
+          if (cr.status === 409) {
+            showToast(cd.error || 'Account already exists. Please Login.', 'error');
+            switchAuthTab('login');
+            document.getElementById('loginPhone').value = phone;
+            return;
+          }
+          if (cr.ok && cd.user) cloudUser = cd.user;
+        } catch (err) {}
+
+        const ts = cloudUser ? (cloudUser.trialStart || now) : (alreadyUsedTrial ? 0 : now);
+        accounts[phone] = {
+          name,
+          shopName,
+          phone,
+          pinHash,
+          createdAt: now,
+          trialStart: ts
+        };
+        writeJson(ACCOUNTS_KEY, accounts);
+        writeJson(SESSION_KEY, phone);
+
+        const sub = readJson(SUB_STORAGE_KEY, { trialStart: ts, activeUntil: 0, plan: '', phone: '' });
+        sub.phone = phone;
+        sub.trialStart = ts;
+        if (cloudUser && cloudUser.activeUntil > (sub.activeUntil || 0)) {
+          sub.activeUntil = cloudUser.activeUntil;
+          sub.plan = cloudUser.plan || sub.plan;
+        }
+        if (!alreadyUsedTrial && ts) {
+          trialPhones[phone] = ts;
+          writeJson(TRIAL_PHONES_KEY, trialPhones);
+        }
+        writeJson(SUB_STORAGE_KEY, sub);
+
+        if (typeof appState !== 'undefined' && appState.data?.business) {
+          appState.data.business.name = shopName || appState.data.business.name;
+          appState.data.business.phone = phone;
+          if (typeof saveData === 'function') saveData();
+          if (typeof renderBusinessHeaders === 'function') renderBusinessHeaders();
+        }
+
+        renderAuthHeader();
+        if (typeof closeAllModals === 'function') closeAllModals();
+        showToast(
+          alreadyUsedTrial && !cloudUser
+            ? 'Account created! Free trial was already used on this number.'
+            : 'Account created! Your 5-Day Free Trial has started.',
+          'success'
+        );
+        setTimeout(() => location.reload(), 650);
+      });
+
+      document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const CLOUD_API = 'https://apnabills-app.bikis8031.workers.dev';
+        const phone = (document.getElementById('loginPhone').value || '').replace(/\D/g, '').slice(-10);
+        const pin = document.getElementById('loginPin').value;
+
+        if (!/^[6-9][0-9]{9}$/.test(phone)) {
+          showToast('Please enter a valid 10-digit mobile number', 'error');
+          return;
+        }
+        const pinHash = await hashSecret(pin);
+        let user = null;
+
+        // Try cloud login first (works across reinstalls & new phones!)
+        try {
+          const cr = await fetch(`${CLOUD_API}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone, pinHash })
+          });
+          const cd = await cr.json();
+          if (cr.status === 401) {
+            showToast('Incorrect PIN / Password', 'error');
+            return;
+          }
+          if (cr.ok && cd.user) {
+            user = Object.assign({}, cd.user, { pinHash });
+            const accounts = readJson(ACCOUNTS_KEY, {});
+            accounts[phone] = user;
+            writeJson(ACCOUNTS_KEY, accounts);
+          }
+        } catch (err) {}
+
+        // Fallback to local storage account if offline or KV not bound
+        if (!user) {
+          const accounts = readJson(ACCOUNTS_KEY, {});
+          const localUser = accounts[phone];
+          if (!localUser) {
+            showToast('No account found for this number. Please Sign Up first.', 'error');
+            return;
+          }
+          if (pinHash !== localUser.pinHash) {
+            showToast('Incorrect PIN / Password', 'error');
+            return;
+          }
+          user = localUser;
+        }
+
+        writeJson(SESSION_KEY, phone);
+        const sub = readJson(SUB_STORAGE_KEY, { trialStart: user.trialStart || 0, activeUntil: 0, plan: '', phone: '' });
+        sub.phone = phone;
+        if (user.trialStart) sub.trialStart = user.trialStart;
+        if (user.activeUntil && user.activeUntil > (sub.activeUntil || 0)) {
+          sub.activeUntil = user.activeUntil;
+          sub.plan = user.plan || sub.plan;
+        }
+        writeJson(SUB_STORAGE_KEY, sub);
+
+        renderAuthHeader();
+        if (typeof closeAllModals === 'function') closeAllModals();
+        showToast(`Welcome back, ${user.name || 'User'}!`, 'success');
+        setTimeout(() => location.reload(), 500);
+      });
+
+      // Silent cloud subscription sync on app open
+      (async function syncCloudSub() {
+        const cur = getCurrentUser();
+        if (!cur || !cur.phone) return;
+        try {
+          const r = await fetch(`https://apnabills-app.bikis8031.workers.dev/sub/status?phone=${encodeURIComponent(cur.phone)}`);
+          const d = await r.json();
+          if (r.ok && d.user) {
+            const sub = readJson(SUB_STORAGE_KEY, { trialStart: 0, activeUntil: 0, plan: '', phone: cur.phone });
+            let changed = false;
+            if (d.user.activeUntil > (sub.activeUntil || 0)) {
+              sub.activeUntil = d.user.activeUntil;
+              sub.plan = d.user.plan || sub.plan;
+              changed = true;
+            }
+            if (d.user.trialStart && !sub.trialStart) {
+              sub.trialStart = d.user.trialStart;
+              changed = true;
+            }
+            if (changed) writeJson(SUB_STORAGE_KEY, sub);
+          }
+        } catch (e) {}
+      })();
+
+      renderAuthHeader();
+    })();
+  </script>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+  </script>
+
+  <script>
+    // Native Capacitor bridge for true Gallery/Downloads Save + WhatsApp Photo Share (APK only)
+    window.apnaBillsNativeSave = async function (base64Data, filename, mimeType) {
+      try {
+        const cap = window.Capacitor;
+        if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return null;
+        const Filesystem = cap.Plugins && cap.Plugins.Filesystem;
+        if (!Filesystem) return null;
+        const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+        const res = await Filesystem.writeFile({
+          path: 'Download/ApnaBills/' + filename,
+          data: cleanBase64,
+          directory: 'EXTERNAL_STORAGE',
+          recursive: true
+        }).catch(async () => {
+          return await Filesystem.writeFile({
+            path: 'ApnaBills/' + filename,
+            data: cleanBase64,
+            directory: 'DOCUMENTS',
+            recursive: true
+          });
+        });
+        return { ok: true, uri: res.uri, path: 'ApnaBills/' + filename };
+      } catch (err) {
+        return { ok: false, error: err && err.message ? err.message : String(err) };
+      }
+    };
+
+    window.apnaBillsNativeShare = async function (base64Data, filename, mimeType, text) {
+      try {
+        const cap = window.Capacitor;
+        if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return false;
+        const Filesystem = cap.Plugins && cap.Plugins.Filesystem;
+        const Share = cap.Plugins && cap.Plugins.Share;
+        if (!Filesystem || !Share) return false;
+        const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+        const saved = await Filesystem.writeFile({
+          path: filename,
+          data: cleanBase64,
+          directory: 'CACHE',
+          recursive: true
+        });
+        await Share.share({
+          title: filename,
+          text: text || 'Invoice from Apna Bills',
+          url: saved.uri,
+          dialogTitle: 'Share Invoice'
+        });
+        return true;
+      } catch (err) {
+        if (err && /cancel|abort/i.test(err.message || '')) return true;
+        return false;
+      }
+    };
+  </script>
+</body>
+</html>

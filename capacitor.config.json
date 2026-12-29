@@ -1,0 +1,11 @@
+{
+  "appId": "com.apnabills.app",
+  "appName": "Apna Bills",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
