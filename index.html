@@ -2805,7 +2805,8 @@
         }
         const token = (() => { try { return localStorage.getItem('apnabill_jwt_v1') || ''; } catch (e) { return ''; } })();
         if (!token) {
-          showToast('Please login to your account first to recharge', 'error');
+          const hasLocal = Boolean(localStorage.getItem('apnabill_current_user_v1') || '');
+          showToast(hasLocal ? 'Session expired or local-only account. Please Log Out and Login again.' : 'Please login to your account first to recharge', 'error');
           if (typeof closeAllModals === 'function') closeAllModals();
           document.getElementById('openAuthBtn')?.click();
           return;
@@ -2915,6 +2916,7 @@
       }
 
       document.getElementById('openSubscriptionBtn')?.addEventListener('click', openSubModal);
+      document.getElementById('frontRechargeBtn')?.addEventListener('click', openSubModal);
       document.getElementById('closeSubscriptionModalBtn')?.addEventListener('click', () => {
         if (typeof closeAllModals === 'function') closeAllModals();
         else document.getElementById('subscriptionModal')?.classList.add('hidden');
@@ -3280,8 +3282,14 @@
           if (cr.ok && cd.user) {
             cloudUser = cd.user;
             if (cd.token) try { localStorage.setItem(JWT_KEY, cd.token); } catch (ex) {}
+          } else {
+            showToast(cd.error || `Signup failed (HTTP ${cr.status}). Try again.`, 'error');
+            return;
           }
-        } catch (err) {}
+        } catch (err) {
+          showToast('Internet needed to create cloud account. Check connection and try again.', 'error');
+          return;
+        }
 
         const ts = cloudUser ? (cloudUser.trialStart || now) : (alreadyUsedTrial ? 0 : now);
         accounts[accountKey] = {
@@ -3367,6 +3375,9 @@
             const accounts = readJson(ACCOUNTS_KEY, {});
             accounts[user.email || loginKey] = user;
             writeJson(ACCOUNTS_KEY, accounts);
+          } else if (cr.status >= 400) {
+            showToast(cd.error || `Login failed (HTTP ${cr.status})`, 'error');
+            return;
           }
         } catch (err) {}
 
