@@ -533,7 +533,7 @@
 
   <!-- Modal: Add Inventory Item -->
   <div id="addItemModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+    <div class="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-lg font-bold text-slate-900">Add New Stock Item</h3>
         <button id="closeAddItemBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
@@ -734,10 +734,55 @@
           <label for="bizUpi" class="block text-xs font-semibold text-slate-700 mb-1">Business UPI ID (Shown on Bills)</label>
           <input id="bizUpi" type="text" placeholder="e.g. yourname@upi" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
         </div>
+        <div class="pt-2 border-t border-slate-200">
+          <label for="appLangSelect" class="block text-xs font-semibold text-slate-700 mb-1">App Language (India)</label>
+          <select id="appLangSelect" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:border-indigo-500">
+            <option value="en">English (India)</option>
+            <option value="hi">हिन्दी (Hindi)</option>
+            <option value="bn">বাংলা (Bengali)</option>
+            <option value="mr">मराठी (Marathi)</option>
+            <option value="ta">தமிழ் (Tamil)</option>
+            <option value="te">తెలుగు (Telugu)</option>
+            <option value="gu">ગુજરાતી (Gujarati)</option>
+            <option value="kn">ಕನ್ನಡ (Kannada)</option>
+            <option value="ml">മലയാളം (Malayalam)</option>
+            <option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+          </select>
+        </div>
         <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">
-          Save Business Details
+          Save Settings
         </button>
       </form>
+
+      <div class="pt-3 border-t border-slate-200 space-y-2.5">
+        <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Privacy &amp; Account</p>
+        <button id="openPrivacyPolicyBtn" type="button" class="w-full py-2.5 px-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-between transition">
+          <span>Privacy Policy &amp; Data Safety</span>
+          <span class="text-slate-400">View &rarr;</span>
+        </button>
+        <button id="settingsDeleteAccountBtn" type="button" class="w-full py-2.5 px-3.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">
+          Delete Account &amp; All Data
+        </button>
+        <p class="text-[10px] text-slate-400 text-center">Apna Bills by ARAS &middot; Version 3.1</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Privacy Policy -->
+  <div id="privacyPolicyModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+    <div class="bg-white rounded-3xl max-w-md w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-3 text-xs text-slate-700 leading-relaxed">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Privacy Policy &amp; Data Safety</h3>
+        <button id="closePrivacyPolicyBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p><strong>Effective Date:</strong> December 2026 &middot; <strong>App:</strong> Apna Bills (by ARAS)</p>
+      <p><strong>1. Data We Collect:</strong> Name, shop/business name, email address (login &amp; password reset OTP), 10-digit mobile number (trial verification &amp; backup), and GST bills/inventory you create.</p>
+      <p><strong>2. Security &amp; Storage:</strong> Data is encrypted in transit over HTTPS and stored on your device and our Cloudflare D1 database. Passwords are hashed using PBKDF2-SHA256.</p>
+      <p><strong>3. Payments &amp; Emails:</strong> Payments are processed by Razorpay (direct/web) or Google Play Billing (Play Store version). We never store card or UPI PIN details. Password reset OTPs are sent via Resend.</p>
+      <p><strong>4. Data Sharing:</strong> We do not sell your personal or business data to third parties.</p>
+      <p><strong>5. Account &amp; Data Deletion:</strong> You can permanently delete your account, cloud backups, bills, and payment records anytime using <em>Settings &rarr; Delete Account &amp; All Data</em>.</p>
+      <p><strong>6. Contact:</strong> For privacy requests, contact <span class="font-semibold text-indigo-700">bikis8031@gmail.com</span>.</p>
+      <button id="closePrivacyPolicyDoneBtn" type="button" class="w-full mt-2 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">Close</button>
     </div>
   </div>
 
@@ -1542,7 +1587,7 @@
         hint.className = 'text-[11px] mt-1 font-medium text-indigo-600 flex items-center gap-1.5';
         hint.innerHTML = '<span class="inline-block w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span> Getting Details from GST...';
         try {
-          const res = await fetch(endpoint, { headers: { Accept: 'application/json' } });
+          const res = await fetchWithTimeout(endpoint, { headers: { Accept: 'application/json' } }, 12000);
           const data = await res.json().catch(() => ({}));
           if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
           const legalName = data.name || data.tradeName || data.legalName || '';
@@ -1554,9 +1599,17 @@
             addrInput.value = bAddr;
             addrInput.dataset.shipping = sAddr;
           }
+          // Auto-fill phone from API response (if provided) OR from saved Parties matching this GSTIN
+          const phoneInput = document.getElementById('billCustomerPhone');
+          let autoPhone = (data.phone || data.mobile || data.phoneNumber || data.contact || data.mobileNo || '').toString().replace(/\D/g, '').slice(-10);
+          if (!autoPhone && appState?.data?.parties) {
+            const matchedParty = appState.data.parties.find(p => (p.gstin || '').toUpperCase().trim() === gstin && p.phone);
+            if (matchedParty) autoPhone = String(matchedParty.phone).replace(/\D/g, '').slice(-10);
+          }
+          if (phoneInput && autoPhone) phoneInput.value = autoPhone;
           hint.className = 'text-[11px] mt-1 font-medium text-emerald-700';
           hint.textContent = `Loaded: ${legalName || 'Verified'}${info.state ? ` • ${info.state} (${info.code})` : ''}${data.status ? ` • ${data.status}` : ''}`;
-          showToast('GST details filled automatically', 'success');
+          showToast(autoPhone ? 'GST Name, Address & Phone auto-filled!' : 'Name & Address filled (GST portal hides phone publicly — enter once to save)', 'success');
         } catch (err) {
           lastBillFetchedGstin = '';
           hint.className = 'text-[11px] mt-1 font-medium text-rose-600';
@@ -2282,6 +2335,8 @@
   <script>
     (function () {
       const SUB_STORAGE_KEY = 'apnabill_sub_v2';
+      const JWT_KEY = 'apnabill_jwt_v1';
+      const CLOUD_API_URL = 'https://apnabills-app.bikis8031.workers.dev';
       const SESSION_KEY = 'apnabill_current_user_v1';
       const ACCOUNTS_KEY = 'apnabill_accounts_v1';
       const TRIAL_DAYS = 5;
@@ -2721,7 +2776,7 @@
         restoreBtn.disabled = true;
         restoreBtn.textContent = 'Checking...';
         try {
-          const res = await fetch(`${apiBase}/status?phone=${encodeURIComponent(phone)}`);
+          const res = await fetchWithTimeout(`${apiBase}/status?phone=${encodeURIComponent(phone)}`);
           const data = await res.json();
           if (data.active && data.subscription?.activeUntil) {
             const sub = loadSub();
@@ -2765,7 +2820,7 @@
         payLbl.textContent = 'Creating order...';
 
         try {
-          const orderRes = await fetch(`${apiBase}/create-subscription`, {
+          const orderRes = await fetchWithTimeout(`${apiBase}/create-subscription`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ plan: selectedPlan, phone })
@@ -2785,7 +2840,7 @@
             handler: async function (response) {
               payLbl.textContent = 'Verifying AutoPay...';
               try {
-                const verifyRes = await fetch(`${apiBase}/verify`, {
+                const verifyRes = await fetchWithTimeout(`${apiBase}/verify`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
@@ -2878,7 +2933,7 @@
           <div>
             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold tracking-wide uppercase">Apna Bills Account</span>
             <h2 id="authModalTitle" class="text-xl font-extrabold mt-2">Create Your Free ID</h2>
-            <p class="text-xs text-indigo-100 mt-1">1 mobile number = 1 free 5-day trial. Linked to your Pro plan.</p>
+            <p class="text-xs text-indigo-100 mt-1">Email for login &amp; OTP reset · Mobile for 5-day trial backup.</p>
           </div>
           <button id="closeAuthModalBtn" type="button" class="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
         </div>
@@ -2891,7 +2946,8 @@
             <div id="authAvatar" class="w-11 h-11 rounded-2xl bg-indigo-600 text-white font-extrabold text-base flex items-center justify-center shrink-0">U</div>
             <div class="min-w-0">
               <div id="authProfileName" class="text-sm font-bold text-slate-900 truncate">User Name</div>
-              <div id="authProfilePhone" class="text-xs text-slate-600 font-mono"></div>
+              <div id="authProfileEmail" class="text-xs text-slate-600 truncate"></div>
+              <div id="authProfilePhone" class="text-xs text-slate-500 font-mono"></div>
               <div id="authProfileShop" class="text-xs text-indigo-700 font-medium truncate mt-0.5"></div>
             </div>
           </div>
@@ -2899,7 +2955,8 @@
             <button id="authGoToPlanBtn" type="button" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">Manage Pro Plan</button>
             <button id="authLogoutBtn" type="button" class="py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">Log Out</button>
           </div>
-          <p class="text-[11px] text-slate-500 text-center">Your mobile number is locked to a single 5-day free trial and linked to Razorpay Pro plans.</p>
+          <button id="authDeleteAccountBtn" type="button" class="w-full py-2 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 text-[11px] font-semibold transition">Delete Account &amp; All Data</button>
+          <p class="text-[11px] text-slate-500 text-center">Email is your main login &amp; reset ID. Mobile number is linked to your 5-day trial.</p>
         </div>
 
         <!-- Auth Tabs View -->
@@ -2920,12 +2977,16 @@
               <input id="signupShop" type="text" required placeholder="e.g. Sharma Traders" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
             </div>
             <div>
-              <label for="signupPhone" class="block text-xs font-semibold text-slate-700 mb-1">Mobile Number (10 digits)</label>
+              <label for="signupEmail" class="block text-xs font-semibold text-slate-700 mb-1">Email Address (Main ID &amp; Password Reset)</label>
+              <input id="signupEmail" type="email" required autocomplete="email" placeholder="e.g. rahul@gmail.com" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="signupPhone" class="block text-xs font-semibold text-slate-700 mb-1">Mobile Number (10 digits · Backup)</label>
               <input id="signupPhone" type="tel" required maxlength="10" inputmode="numeric" placeholder="e.g. 9876543210" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
             </div>
             <div>
-              <label for="signupPin" class="block text-xs font-semibold text-slate-700 mb-1">Create PIN / Password (4–12 chars)</label>
-              <input id="signupPin" type="password" required minlength="4" maxlength="12" placeholder="Set a secure PIN" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+              <label for="signupPin" class="block text-xs font-semibold text-slate-700 mb-1">Create PIN / Password (4–20 chars)</label>
+              <input id="signupPin" type="password" required minlength="4" maxlength="20" placeholder="Set a secure PIN or password" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
             </div>
             <button type="submit" class="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md transition">Create Account &amp; Start 5-Day Trial</button>
           </form>
@@ -2933,17 +2994,41 @@
           <!-- Login Form -->
           <form id="loginForm" class="hidden space-y-3">
             <div>
-              <label for="loginPhone" class="block text-xs font-semibold text-slate-700 mb-1">Registered Mobile Number</label>
-              <input id="loginPhone" type="tel" required maxlength="10" inputmode="numeric" placeholder="Enter 10-digit mobile number" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+              <label for="loginPhone" class="block text-xs font-semibold text-slate-700 mb-1">Email Address or Mobile Number</label>
+              <input id="loginPhone" type="text" required autocomplete="username" placeholder="e.g. rahul@gmail.com or 9876543210" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
             </div>
             <div>
-              <label for="loginPin" class="block text-xs font-semibold text-slate-700 mb-1">PIN / Password</label>
-              <input id="loginPin" type="password" required minlength="4" maxlength="12" placeholder="Enter your PIN" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+              <div class="flex items-center justify-between mb-1">
+                <label for="loginPin" class="block text-xs font-semibold text-slate-700">PIN / Password</label>
+                <button id="openForgotBtn" type="button" class="text-[11px] font-semibold text-indigo-600 hover:underline">Forgot Password?</button>
+              </div>
+              <input id="loginPin" type="password" required minlength="4" maxlength="20" placeholder="Enter your PIN or password" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
             </div>
             <button type="submit" class="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-md transition">Login to Apna Bills</button>
           </form>
 
-          <p class="text-[11px] text-center text-slate-500">1 mobile number gets 1 free 5-day trial. Accounts save on this device until cloud auth is linked.</p>
+          <!-- Forgot / Reset Password Form (Email OTP) -->
+          <form id="forgotForm" class="hidden space-y-3">
+            <div>
+              <label for="forgotEmail" class="block text-xs font-semibold text-slate-700 mb-1">Registered Email Address</label>
+              <input id="forgotEmail" type="email" required autocomplete="email" placeholder="e.g. rahul@gmail.com" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+            </div>
+            <button id="sendOtpBtn" type="button" class="w-full py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md transition">Send 6-Digit Reset OTP</button>
+            <div id="resetOtpSection" class="hidden space-y-3 pt-2 border-t border-slate-200">
+              <div>
+                <label for="resetOtp" class="block text-xs font-semibold text-slate-700 mb-1">6-Digit OTP (Check Email)</label>
+                <input id="resetOtp" type="text" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit OTP" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 font-mono tracking-widest outline-none focus:border-indigo-500" />
+              </div>
+              <div>
+                <label for="resetNewPin" class="block text-xs font-semibold text-slate-700 mb-1">New PIN / Password (4–20 chars)</label>
+                <input id="resetNewPin" type="password" minlength="4" maxlength="20" placeholder="Set new password" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:border-indigo-500" />
+              </div>
+              <button type="submit" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition">Verify OTP &amp; Reset Password</button>
+            </div>
+            <button id="backToLoginBtn" type="button" class="w-full py-2 text-xs font-semibold text-slate-600 hover:text-slate-900">← Back to Login</button>
+          </form>
+
+          <p class="text-[11px] text-center text-slate-500">Email is your main ID for login &amp; OTP reset. Mobile number is saved as backup for 1 free 5-day trial.</p>
         </div>
       </div>
     </div>
@@ -3007,11 +3092,15 @@
 
       function switchAuthTab(mode) {
         const isSignup = mode === 'signup';
+        const isForgot = mode === 'forgot';
         document.getElementById('signupForm').classList.toggle('hidden', !isSignup);
-        document.getElementById('loginForm').classList.toggle('hidden', isSignup);
+        document.getElementById('loginForm').classList.toggle('hidden', isSignup || isForgot);
+        document.getElementById('forgotForm')?.classList.toggle('hidden', !isForgot);
         const sBtn = document.getElementById('tabSignupBtn');
         const lBtn = document.getElementById('tabLoginBtn');
-        if (isSignup) {
+        if (isForgot) {
+          document.getElementById('authModalTitle').textContent = 'Reset Password';
+        } else if (isSignup) {
           sBtn.className = 'py-2 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition';
           lBtn.className = 'py-2 rounded-lg text-xs font-bold text-slate-600 transition';
           document.getElementById('authModalTitle').textContent = 'Create Your Free ID';
@@ -3033,7 +3122,8 @@
           document.getElementById('authModalTitle').textContent = 'My Account';
           document.getElementById('authAvatar').textContent = (user.name || 'U').charAt(0).toUpperCase();
           document.getElementById('authProfileName').textContent = user.name;
-          document.getElementById('authProfilePhone').textContent = `+91 ${user.phone}`;
+          const pe = document.getElementById('authProfileEmail'); if (pe) pe.textContent = user.email || '';
+          document.getElementById('authProfilePhone').textContent = user.phone ? `+91 ${user.phone}` : '';
           document.getElementById('authProfileShop').textContent = user.shopName || '';
         } else {
           profileView.classList.add('hidden');
@@ -3058,36 +3148,102 @@
 
       document.getElementById('authLogoutBtn')?.addEventListener('click', () => {
         writeJson(SESSION_KEY, '');
+        try { localStorage.removeItem(JWT_KEY); } catch (e) {}
         renderAuthHeader();
         if (typeof closeAllModals === 'function') closeAllModals();
         showToast('Logged out successfully', 'success');
+      });
+
+      document.getElementById('openForgotBtn')?.addEventListener('click', () => {
+        const cur = (document.getElementById('loginPhone').value || '').trim();
+        if (cur.includes('@')) document.getElementById('forgotEmail').value = cur;
+        document.getElementById('resetOtpSection')?.classList.add('hidden');
+        switchAuthTab('forgot');
+      });
+      document.getElementById('backToLoginBtn')?.addEventListener('click', () => switchAuthTab('login'));
+
+      document.getElementById('sendOtpBtn')?.addEventListener('click', async () => {
+        const email = (document.getElementById('forgotEmail').value || '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          showToast('Please enter a valid registered email address', 'error');
+          return;
+        }
+        const btn = document.getElementById('sendOtpBtn');
+        btn.disabled = true; btn.textContent = 'Sending OTP...';
+        try {
+          const r = await fetchWithTimeout(`${CLOUD_API_URL}/api/auth/forgot-password`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email })
+          });
+          const d = await r.json();
+          if (!r.ok) {
+            showToast(d.error || 'Could not send OTP', 'error');
+          } else {
+            document.getElementById('resetOtpSection')?.classList.remove('hidden');
+            showToast(d.message || 'If account exists, 6-digit OTP sent to your email.', 'success');
+          }
+        } catch (err) {
+          showToast('Network error. Please try again.', 'error');
+        } finally {
+          btn.disabled = false; btn.textContent = 'Send 6-Digit Reset OTP';
+        }
+      });
+
+      document.getElementById('forgotForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = (document.getElementById('forgotEmail').value || '').trim().toLowerCase();
+        const otp = (document.getElementById('resetOtp').value || '').replace(/\D/g, '').slice(0, 6);
+        const newPassword = document.getElementById('resetNewPin').value || '';
+        if (otp.length !== 6) { showToast('Enter the 6-digit OTP from your email', 'error'); return; }
+        if (newPassword.length < 4) { showToast('New password must be at least 4 characters', 'error'); return; }
+        try {
+          const r = await fetchWithTimeout(`${CLOUD_API_URL}/api/auth/reset-password`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, otp, newPassword })
+          });
+          const d = await r.json();
+          if (!r.ok) { showToast(d.error || 'OTP invalid or expired', 'error'); return; }
+          showToast('Password reset! Please login with your new password.', 'success');
+          document.getElementById('loginPhone').value = email;
+          document.getElementById('loginPin').value = '';
+          switchAuthTab('login');
+        } catch (err) {
+          showToast('Network error. Please try again.', 'error');
+        }
       });
 
       document.getElementById('signupForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = document.getElementById('signupName').value.trim();
         const shopName = document.getElementById('signupShop').value.trim();
+        const email = (document.getElementById('signupEmail').value || '').trim().toLowerCase();
         const phone = (document.getElementById('signupPhone').value || '').replace(/\D/g, '').slice(-10);
         const pin = document.getElementById('signupPin').value;
 
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          showToast('Please enter a valid Email Address', 'error');
+          return;
+        }
         if (!/^[6-9][0-9]{9}$/.test(phone)) {
           showToast('Please enter a valid 10-digit Indian mobile number', 'error');
           return;
         }
         if (pin.length < 4) {
-          showToast('PIN must be at least 4 characters', 'error');
+          showToast('PIN / Password must be at least 4 characters', 'error');
           return;
         }
 
         const accounts = readJson(ACCOUNTS_KEY, {});
-        if (accounts[phone]) {
-          showToast('This mobile number is already registered. Please Login.', 'error');
+        const accountKey = email;
+        if (accounts[accountKey] || accounts[phone]) {
+          showToast('Account already exists. Please Login.', 'error');
           switchAuthTab('login');
-          document.getElementById('loginPhone').value = phone;
+          document.getElementById('loginPhone').value = email;
           return;
         }
 
-        const CLOUD_API = 'https://apnabills-app.bikis8031.workers.dev';
         const trialPhones = readJson(TRIAL_PHONES_KEY, {});
         const alreadyUsedTrial = Boolean(trialPhones[phone]);
         const now = Date.now();
@@ -3095,32 +3251,36 @@
         let cloudUser = null;
 
         try {
-          const cr = await fetch(`${CLOUD_API}/auth/signup`, {
+          const cr = await fetchWithTimeout(`${CLOUD_API_URL}/api/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, shopName, phone, pinHash })
+            body: JSON.stringify({ name, shopName, email, phone, password: pin })
           });
           const cd = await cr.json();
           if (cr.status === 409) {
             showToast(cd.error || 'Account already exists. Please Login.', 'error');
             switchAuthTab('login');
-            document.getElementById('loginPhone').value = phone;
+            document.getElementById('loginPhone').value = email;
             return;
           }
-          if (cr.ok && cd.user) cloudUser = cd.user;
+          if (cr.ok && cd.user) {
+            cloudUser = cd.user;
+            if (cd.token) try { localStorage.setItem(JWT_KEY, cd.token); } catch (ex) {}
+          }
         } catch (err) {}
 
         const ts = cloudUser ? (cloudUser.trialStart || now) : (alreadyUsedTrial ? 0 : now);
-        accounts[phone] = {
+        accounts[accountKey] = {
           name,
           shopName,
+          email,
           phone,
           pinHash,
           createdAt: now,
           trialStart: ts
         };
         writeJson(ACCOUNTS_KEY, accounts);
-        writeJson(SESSION_KEY, phone);
+        writeJson(SESSION_KEY, accountKey);
 
         const sub = readJson(SUB_STORAGE_KEY, { trialStart: ts, activeUntil: 0, plan: '', phone: '' });
         sub.phone = phone;
@@ -3138,6 +3298,7 @@
         if (typeof appState !== 'undefined' && appState.data?.business) {
           appState.data.business.name = shopName || appState.data.business.name;
           appState.data.business.phone = phone;
+          appState.data.business.email = email;
           if (typeof saveData === 'function') saveData();
           if (typeof renderBusinessHeaders === 'function') renderBusinessHeaders();
         }
@@ -3155,23 +3316,31 @@
 
       document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const CLOUD_API = 'https://apnabills-app.bikis8031.workers.dev';
-        const phone = (document.getElementById('loginPhone').value || '').replace(/\D/g, '').slice(-10);
+        const rawId = (document.getElementById('loginPhone').value || '').trim();
+        const isEmail = rawId.includes('@');
+        const email = isEmail ? rawId.toLowerCase() : '';
+        const phone = !isEmail ? rawId.replace(/\D/g, '').slice(-10) : '';
         const pin = document.getElementById('loginPin').value;
 
-        if (!/^[6-9][0-9]{9}$/.test(phone)) {
-          showToast('Please enter a valid 10-digit mobile number', 'error');
+        if (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          showToast('Please enter a valid Email Address', 'error');
+          return;
+        }
+        if (!isEmail && !/^[6-9][0-9]{9}$/.test(phone)) {
+          showToast('Enter a valid Email or 10-digit Mobile Number', 'error');
           return;
         }
         const pinHash = await hashSecret(pin);
+        const loginKey = isEmail ? email : phone;
         let user = null;
 
         // Try cloud login first (works across reinstalls & new phones!)
         try {
-          const cr = await fetch(`${CLOUD_API}/auth/login`, {
+          const payload = isEmail ? { email, password: pin } : { phone, password: pin };
+          const cr = await fetchWithTimeout(`${CLOUD_API_URL}/api/auth/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ phone, pinHash })
+            body: JSON.stringify(payload)
           });
           const cd = await cr.json();
           if (cr.status === 401) {
@@ -3179,19 +3348,20 @@
             return;
           }
           if (cr.ok && cd.user) {
-            user = Object.assign({}, cd.user, { pinHash });
+            user = Object.assign({ phone: phone || '' }, cd.user);
+            if (cd.token) try { localStorage.setItem(JWT_KEY, cd.token); } catch (ex) {}
             const accounts = readJson(ACCOUNTS_KEY, {});
-            accounts[phone] = user;
+            accounts[user.email || loginKey] = user;
             writeJson(ACCOUNTS_KEY, accounts);
           }
         } catch (err) {}
 
-        // Fallback to local storage account if offline or KV not bound
+        // Fallback to local storage account if offline
         if (!user) {
           const accounts = readJson(ACCOUNTS_KEY, {});
-          const localUser = accounts[phone];
+          const localUser = accounts[loginKey] || Object.values(accounts).find(a => a && ((email && a.email === email) || (phone && a.phone === phone)));
           if (!localUser) {
-            showToast('No account found for this number. Please Sign Up first.', 'error');
+            showToast('No account found. Please Sign Up first.', 'error');
             return;
           }
           if (pinHash !== localUser.pinHash) {
@@ -3222,7 +3392,7 @@
         const cur = getCurrentUser();
         if (!cur || !cur.phone) return;
         try {
-          const r = await fetch(`https://apnabills-app.bikis8031.workers.dev/sub/status?phone=${encodeURIComponent(cur.phone)}`);
+          const r = await fetchWithTimeout(`https://apnabills-app.bikis8031.workers.dev/sub/status?phone=${encodeURIComponent(cur.phone)}`);
           const d = await r.json();
           if (r.ok && d.user) {
             const sub = readJson(SUB_STORAGE_KEY, { trialStart: 0, activeUntil: 0, plan: '', phone: cur.phone });
@@ -3254,6 +3424,20 @@
   </script>
 
   <script>
+    // === APNA BILLS — PLAY STORE & SECURITY PATCH ===
+    // Switch to 'PLAY_STORE' before building Google Play .aab so digital PRO checkout does not bypass Play Billing.
+    window.APNA_BILLS_BILLING_MODE = 'DIRECT_APK'; // 'DIRECT_APK' | 'PLAY_STORE'
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    // === END PATCH HEADER ===
+
     // Native Capacitor bridge for true Gallery/Downloads Save + WhatsApp Photo Share (APK only)
     window.apnaBillsNativeSave = async function (base64Data, filename, mimeType) {
       try {
@@ -3308,5 +3492,269 @@
       }
     };
   </script>
+
+  <!-- Play Store Compliance & Security Controls (Added by Security Patch — original UI unchanged) -->
+  <div style="position:fixed;right:12px;bottom:84px;z-index:45;">
+    <button id="abLegalFab" type="button" title="Privacy, Terms & Delete Account"
+      style="background:#0f172a;color:#fff;border:1px solid rgba(255,255,255,0.2);font-size:11px;font-weight:700;padding:7px 11px;border-radius:999px;box-shadow:0 4px 14px rgba(15,23,42,0.25);cursor:pointer;">
+      Privacy &amp; Safety
+    </button>
+  </div>
+
+  <div id="abLegalModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;color:#0f172a;width:100%;max-width:420px;border-radius:18px;padding:18px;max-height:86vh;overflow-y:auto;box-shadow:0 20px 50px rgba(15,23,42,0.3);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong style="font-size:16px;">Privacy, Terms &amp; Account Safety</strong>
+        <button id="abLegalClose" type="button" style="border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:4px 9px;font-weight:700;cursor:pointer;">✕</button>
+      </div>
+      <div style="font-size:12.5px;line-height:1.55;color:#334155;">
+        <p style="margin:0 0 8px;"><strong>Privacy Policy:</strong> Apna Bills (by ARAS) collects only minimal business details (shop name, phone number, and invoices you create). We never ask for or store card numbers, CVVs, UPI PINs, bank passwords, or passport/government ID documents.</p>
+        <p style="margin:0 0 8px;"><strong>Payments &amp; Refund Policy:</strong> Subscriptions unlock only after verified payment confirmation. Duplicate or failed-activation debits are reconciled or refunded within 5–7 business days via support.</p>
+        <p style="margin:0 0 12px;"><strong>Play Store Billing Mode:</strong> <span id="abBillingModeLabel" style="font-weight:700;color:#4f46e5;"></span></p>
+      </div>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin-bottom:10px;">
+        <div style="font-size:12px;font-weight:800;color:#0f172a;margin-bottom:4px;">Cross-Device Cloud Sync</div>
+        <div id="abSyncStatus" style="font-size:11.5px;color:#475569;margin-bottom:8px;">Auto-backup active when signed in to secure Worker.</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button id="abSyncPushBtn" type="button" style="border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:10px;padding:8px;font-size:12px;font-weight:700;cursor:pointer;">Backup Now</button>
+          <button id="abSyncPullBtn" type="button" style="border:none;background:#4f46e5;color:#fff;border-radius:10px;padding:8px;font-size:12px;font-weight:700;cursor:pointer;">Restore Data</button>
+        </div>
+      </div>
+      <div style="display:grid;gap:8px;">
+        <button id="abDeleteAccountBtn" type="button" style="width:100%;background:#dc2626;color:#fff;border:none;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:700;cursor:pointer;">
+          Delete Account &amp; All Local Data
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="abDeleteConfirmModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);z-index:10000;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;color:#0f172a;width:100%;max-width:360px;border-radius:18px;padding:18px;">
+      <strong style="font-size:15px;color:#991b1b;">Delete Account &amp; Data?</strong>
+      <p style="font-size:12.5px;color:#475569;margin:8px 0 14px;line-height:1.5;">This will permanently clear your saved account session, bills, and local storage on this device. You can also request server deletion via your ARAS support email.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button id="abDelCancel" type="button" style="border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:9px;font-weight:700;cursor:pointer;">Cancel</button>
+        <button id="abDelYes" type="button" style="border:none;background:#dc2626;color:#fff;border-radius:10px;padding:9px;font-weight:700;cursor:pointer;">Delete Now</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    const fab = document.getElementById('abLegalFab');
+    const modal = document.getElementById('abLegalModal');
+    const delModal = document.getElementById('abDeleteConfirmModal');
+    const modeLbl = document.getElementById('abBillingModeLabel');
+    if (modeLbl) modeLbl.textContent = window.APNA_BILLS_BILLING_MODE || 'DIRECT_APK';
+    fab?.addEventListener('click', () => { modal.style.display = 'flex'; });
+    document.getElementById('abLegalClose')?.addEventListener('click', () => { modal.style.display = 'none'; });
+    modal?.addEventListener('click', e => { if (e.target === modal) modal.style.display = 'none'; });
+    document.getElementById('abDeleteAccountBtn')?.addEventListener('click', () => { delModal.style.display = 'flex'; });
+    document.getElementById('abDelCancel')?.addEventListener('click', () => { delModal.style.display = 'none'; });
+    document.getElementById('abDelYes')?.addEventListener('click', () => {
+      try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}
+      delModal.style.display = 'none';
+      modal.style.display = 'none';
+      location.reload();
+    });
+    // Hide direct Razorpay button when switching build flag to PLAY_STORE
+
+    // === CROSS-DEVICE CLOUD SYNC ENGINE ===
+    const AB_SYNC_URL = (typeof CLOUD_API !== 'undefined' && CLOUD_API) ? CLOUD_API : 'https://apnabills-app.bikis8031.workers.dev';
+    const AB_TOKEN_KEY = 'ab_cloud_jwt_v1';
+    const AB_LAST_SYNC_KEY = 'ab_last_sync_at';
+    const syncStatusEl = document.getElementById('abSyncStatus');
+
+    function updateSyncLabel(msg) {
+      if (syncStatusEl) syncStatusEl.textContent = msg;
+    }
+    const prevSync = localStorage.getItem(AB_LAST_SYNC_KEY);
+    if (prevSync) updateSyncLabel('Last synced: ' + new Date(prevSync).toLocaleString('en-IN'));
+
+    function gatherLocalSnapshot() {
+      const snap = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || k === AB_TOKEN_KEY || k === AB_LAST_SYNC_KEY) continue;
+        // Never upload pinHash inside backups
+        let val = localStorage.getItem(k);
+        if (k.toLowerCase().includes('account') && val) {
+          try {
+            const parsed = JSON.parse(val);
+            Object.keys(parsed || {}).forEach(pk => { if (parsed[pk] && parsed[pk].pinHash) delete parsed[pk].pinHash; });
+            val = JSON.stringify(parsed);
+          } catch (e) {}
+        }
+        snap[k] = val;
+      }
+      return snap;
+    }
+
+    async function pushCloudBackup(silent = true) {
+      const tok = localStorage.getItem(AB_TOKEN_KEY);
+      if (!tok) {
+        if (!silent) updateSyncLabel('Sign in on secure Worker to enable cloud backup.');
+        return;
+      }
+      try {
+        const r = await fetchWithTimeout(`${AB_SYNC_URL}/api/sync`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${tok}` },
+          body: JSON.stringify({ data: gatherLocalSnapshot() }),
+        }, 12000);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || 'Sync failed');
+        if (d.updatedAt) {
+          localStorage.setItem(AB_LAST_SYNC_KEY, d.updatedAt);
+          updateSyncLabel('Last synced: ' + new Date(d.updatedAt).toLocaleString('en-IN'));
+        }
+      } catch (e) {
+        if (!silent) updateSyncLabel('Backup error: ' + e.message);
+      }
+    }
+
+    async function pullCloudBackup() {
+      const tok = localStorage.getItem(AB_TOKEN_KEY);
+      if (!tok) { updateSyncLabel('Sign in on secure Worker to restore from cloud.'); return; }
+      try {
+        updateSyncLabel('Restoring bills from cloud...');
+        const r = await fetchWithTimeout(`${AB_SYNC_URL}/api/sync`, {
+          method: 'GET',
+          headers: { 'Authorization': `Bearer ${tok}` },
+        }, 12000);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || 'Restore failed');
+        if (d.found && d.data && typeof d.data === 'object') {
+          Object.keys(d.data).forEach(k => {
+            if (k !== AB_TOKEN_KEY && k !== AB_LAST_SYNC_KEY && typeof d.data[k] === 'string') {
+              localStorage.setItem(k, d.data[k]);
+            }
+          });
+          localStorage.setItem(AB_LAST_SYNC_KEY, d.updatedAt || new Date().toISOString());
+          updateSyncLabel('Restored! Reloading...');
+          setTimeout(() => location.reload(), 600);
+        } else {
+          updateSyncLabel('No cloud backup found yet for this number.');
+        }
+      } catch (e) {
+        updateSyncLabel('Restore error: ' + e.message);
+      }
+    }
+
+    document.getElementById('abSyncPushBtn')?.addEventListener('click', () => pushCloudBackup(false));
+    document.getElementById('abSyncPullBtn')?.addEventListener('click', pullCloudBackup);
+
+    // Debounced auto-backup on every localStorage write
+    let syncTimer = null;
+    const origSetItem = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = function(k, v) {
+      origSetItem(k, v);
+      if (k === AB_TOKEN_KEY || k === AB_LAST_SYNC_KEY) return;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => pushCloudBackup(true), 2500);
+    };
+
+    if (window.APNA_BILLS_BILLING_MODE === 'PLAY_STORE') {
+      const rzpBtn = document.getElementById('payRazorpayBtn');
+      if (rzpBtn) {
+        rzpBtn.disabled = true;
+        rzpBtn.title = 'Use Google Play Billing in Play Store builds';
+        const lbl = document.getElementById('payRazorpayBtnLabel');
+        if (lbl) lbl.textContent = 'Use Google Play Billing (Play Store Mode)';
+      }
+    }
+  })();
+  </script>
+
+
+  <script>
+    (function () {
+      const LANG_KEY = 'apnabill_lang_v1';
+      const JWT_KEY = 'apnabill_jwt_v1';
+      const CLOUD_API = 'https://apnabills-app.bikis8031.workers.dev';
+      const I18N = {
+        en: { signUp: 'Sign Up', save: 'Save Settings', privacy: 'Privacy Policy & Data Safety', del: 'Delete Account & All Data', langLabel: 'App Language (India)' },
+        hi: { signUp: 'साइन अप', save: 'सेटिंग्स सेव करें', privacy: 'प्राइवेसी पॉलिसी और डेटा सुरक्षा', del: 'अकाउंट और सारा डेटा डिलीट करें', langLabel: 'ऐप की भाषा (भारत)' },
+        bn: { signUp: 'সাইন আপ', save: 'সেটিংস সেভ করুন', privacy: 'প্রাইভেসি পলিসি ও ডেটা নিরাপত্তা', del: 'অ্যাকাউন্ট ও সব ডেটা ডিলিট করুন', langLabel: 'অ্যাপের ভাষা (ভারত)' },
+        mr: { signUp: 'साइन अप', save: 'सेटिंग्ज सेव्ह करा', privacy: 'गोपनीयता धोरण आणि डेटा सुरक्षा', del: 'खाते आणि सर्व डेटा डिलीट करा', langLabel: 'ॲपची भाषा (भारत)' },
+        ta: { signUp: 'பதிவு செய்', save: 'அமைப்புகளை சேமி', privacy: 'தனியுரிமைக் கொள்கை', del: 'கணக்கு மற்றும் தரவை நீக்கு', langLabel: 'பயன்பாட்டு மொழி (இந்தியா)' },
+        te: { signUp: 'సైన్ అప్', save: 'సెట్టింగ్‌లను సేవ్ చేయి', privacy: 'గోప్యతా విధానం', del: 'ఖాతా & డేటాను తొలగించు', langLabel: 'యాప్ భాష (భారతదేశం)' },
+        gu: { signUp: 'સાઇન અપ', save: 'સેટિંગ્સ સેવ કરો', privacy: 'ગોપનીયતા નીતિ', del: 'એકાઉન્ટ અને બધો ડેટા ડિલીટ કરો', langLabel: 'એપની ભાષા (ભારત)' },
+        kn: { signUp: 'ಸೈನ್ ಅಪ್', save: 'ಸೆಟ್ಟಿಂಗ್ಸ್ ಉಳಿಸಿ', privacy: 'ಗೌಪ್ಯತಾ ನೀತಿ', del: 'ಖಾತೆ ಮತ್ತು ಡೇಟಾ ಅಳಿಸಿ', langLabel: 'ಅಪ್ಲಿಕೇಶನ್ ಭಾಷೆ (ಭಾರತ)' },
+        ml: { signUp: 'സൈൻ അപ്പ്', save: 'സെറ്റിംഗ്സ് സേവ് ചെയ്യുക', privacy: 'സ്വകാര്യതാ നയം', del: 'അക്കൗണ്ടും ഡാറ്റയും ഡിലീറ്റ് ചെയ്യുക', langLabel: 'ആപ്പ് ഭാഷ (ഇന്ത്യ)' },
+        pa: { signUp: 'ਸਾਈਨ ਅੱਪ', save: 'ਸੈਟਿੰਗਾਂ ਸੇਵ ਕਰੋ', privacy: 'ਪ੍ਰਾਈਵੇਸੀ ਪਾਲਿਸੀ', del: 'ਖਾਤਾ ਅਤੇ ਸਾਰਾ ਡਾਟਾ ਮਿਟਾਓ', langLabel: 'ਐਪ ਦੀ ਭਾਸ਼ਾ (ਭਾਰਤ)' }
+      };
+
+      function applyLang(code) {
+        const lang = I18N[code] ? code : 'en';
+        const t = I18N[lang];
+        try { localStorage.setItem(LANG_KEY, lang); } catch (e) {}
+        document.documentElement.lang = lang;
+        const sel = document.getElementById('appLangSelect');
+        if (sel && sel.value !== lang) sel.value = lang;
+        const ll = document.querySelector('label[for="appLangSelect"]');
+        if (ll) ll.textContent = t.langLabel;
+        const sb = document.querySelector('#businessSettingsForm button[type="submit"]');
+        if (sb) sb.textContent = t.save;
+        const pb = document.querySelector('#openPrivacyPolicyBtn span');
+        if (pb) pb.textContent = t.privacy;
+        const db1 = document.getElementById('settingsDeleteAccountBtn');
+        if (db1) db1.textContent = t.del;
+        const db2 = document.getElementById('authDeleteAccountBtn');
+        if (db2) db2.textContent = t.del;
+      }
+
+      document.getElementById('appLangSelect')?.addEventListener('change', (e) => {
+        applyLang(e.target.value);
+        if (typeof showToast === 'function') showToast('Language updated', 'success');
+      });
+
+      const savedLang = (() => { try { return localStorage.getItem(LANG_KEY) || 'en'; } catch (e) { return 'en'; } })();
+      applyLang(savedLang);
+
+      // Privacy Policy modal
+      const privModal = document.getElementById('privacyPolicyModal');
+      document.getElementById('openPrivacyPolicyBtn')?.addEventListener('click', () => {
+        privModal?.classList.remove('hidden');
+        if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+      });
+      const closePriv = () => privModal?.classList.add('hidden');
+      document.getElementById('closePrivacyPolicyBtn')?.addEventListener('click', closePriv);
+      document.getElementById('closePrivacyPolicyDoneBtn')?.addEventListener('click', closePriv);
+      privModal?.addEventListener('click', (e) => { if (e.target === privModal) closePriv(); });
+
+      // Account & Data Deletion (Play Store Compliant -> DELETE /api/me)
+      async function handleDeleteAccount() {
+        const ok = window.confirm('Are you sure you want to permanently delete your Apna Bills account and ALL data (bills, backups, and payment records)? This cannot be undone.');
+        if (!ok) return;
+        const token = (() => { try { return localStorage.getItem(JWT_KEY) || ''; } catch (e) { return ''; } })();
+        if (token) {
+          try {
+            const r = await fetch(`${CLOUD_API}/api/me`, {
+              method: 'DELETE',
+              headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (!r.ok && r.status !== 401 && r.status !== 404) {
+              const d = await r.json().catch(() => ({}));
+              if (typeof showToast === 'function') showToast(d.error || 'Could not delete cloud account. Try again.', 'error');
+              return;
+            }
+          } catch (err) {
+            if (typeof showToast === 'function') showToast('Internet required to delete cloud account.', 'error');
+            return;
+          }
+        }
+        try {
+          ['apnabill_gst_state_v1','apnabill_accounts_v1','apnabill_current_user_v1','apnabill_trial_phones_v1','apnabill_sub_v2','apnabill_jwt_v1'].forEach(k => localStorage.removeItem(k));
+        } catch (e) {}
+        if (typeof showToast === 'function') showToast('Account & all data deleted permanently.', 'success');
+        setTimeout(() => location.reload(), 600);
+      }
+
+      document.getElementById('settingsDeleteAccountBtn')?.addEventListener('click', handleDeleteAccount);
+      document.getElementById('authDeleteAccountBtn')?.addEventListener('click', handleDeleteAccount);
+    })();
+  </script>
+
 </body>
 </html>
