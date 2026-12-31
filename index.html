@@ -869,16 +869,22 @@
 
     function showToast(msg, type = 'info') {
       const wrap = document.getElementById('toastContainer');
+      if (!wrap) return;
+      const text = String(msg || '');
+      // Prevent duplicate stacked toasts
+      const existing = [...wrap.children].find(c => c.textContent === text);
+      if (existing) return;
+      while (wrap.children.length >= 2) wrap.firstElementChild.remove();
       const el = document.createElement('div');
       const bg = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-slate-900';
       el.className = `toast-anim pointer-events-auto ${bg} text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-lg`;
-      el.textContent = msg;
+      el.textContent = text;
       wrap.appendChild(el);
       setTimeout(() => {
         el.style.opacity = '0';
         el.style.transition = 'opacity 0.25s ease';
         setTimeout(() => el.remove(), 260);
-      }, 2400);
+      }, type === 'error' ? 4500 : 2600);
     }
 
     function todayISO() {
@@ -3055,6 +3061,8 @@
       const ACCOUNTS_KEY = 'apnabill_accounts_v1';
       const SESSION_KEY = 'apnabill_current_user_v1';
       const TRIAL_PHONES_KEY = 'apnabill_trial_phones_v1';
+      const CLOUD_API_URL = 'https://apnabills-app.bikis8031.workers.dev';
+      const JWT_KEY = 'apnabill_jwt_v1';
       const SUB_STORAGE_KEY = 'apnabill_sub_v2';
 
       function readJson(key, fallback) {
@@ -3253,12 +3261,7 @@
 
         const accounts = readJson(ACCOUNTS_KEY, {});
         const accountKey = email;
-        if (accounts[accountKey] || accounts[phone]) {
-          showToast('Account already exists. Please Login.', 'error');
-          switchAuthTab('login');
-          document.getElementById('loginPhone').value = email;
-          return;
-        }
+        // Always let Cloudflare D1 be the single source of truth (never block on stale local-only cache!)
 
         const trialPhones = readJson(TRIAL_PHONES_KEY, {});
         const alreadyUsedTrial = Boolean(trialPhones[phone]);
@@ -3266,13 +3269,18 @@
         const pinHash = await hashSecret(pin);
         let cloudUser = null;
 
+        const submitBtn = e.target.querySelector('button[type="submit"]');
+        const origBtnText = submitBtn ? submitBtn.textContent : '';
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Creating Account...'; }
         try {
-          const cr = await fetchWithTimeout(`${CLOUD_API_URL}/api/auth/register`, {
+          const cr = await (window.fetchWithTimeout || fetch)(`${CLOUD_API_URL}/api/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name, shopName, email, phone, password: pin })
-          });
-          const cd = await cr.json();
+          }, 15000);
+          const rawText = await cr.text();
+          let cd = {};
+          try { cd = JSON.parse(rawText); } catch (_) { cd = {}; }
           if (cr.status === 409) {
             showToast(cd.error || 'Account already exists. Please Login.', 'error');
             switchAuthTab('login');
@@ -3283,12 +3291,17 @@
             cloudUser = cd.user;
             if (cd.token) try { localStorage.setItem(JWT_KEY, cd.token); } catch (ex) {}
           } else {
-            showToast(cd.error || `Signup failed (HTTP ${cr.status}). Try again.`, 'error');
+            showToast(cd.error || `Signup failed (HTTP ${cr.status})${rawText ? ': ' + rawText.slice(0, 80) : ''}`, 'error');
             return;
           }
         } catch (err) {
-          showToast('Internet needed to create cloud account. Check connection and try again.', 'error');
+          const msg = err && err.name === 'AbortError'
+            ? 'Server timeout (15s). Please try again.'
+            : `Cloud connection error: ${(err && err.message) || err || 'Unknown error'}`;
+          showToast(msg, 'error');
           return;
+        } finally {
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
         }
 
         const ts = cloudUser ? (cloudUser.trialStart || now) : (alreadyUsedTrial ? 0 : now);
@@ -3359,12 +3372,14 @@
         // Try cloud login first (works across reinstalls & new phones!)
         try {
           const payload = isEmail ? { email, password: pin } : { phone, password: pin };
-          const cr = await fetchWithTimeout(`${CLOUD_API_URL}/api/auth/login`, {
+          const cr = await (window.fetchWithTimeout || fetch)(`${CLOUD_API_URL}/api/auth/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
-          });
-          const cd = await cr.json();
+          }, 15000);
+          const rawText = await cr.text();
+          let cd = {};
+          try { cd = JSON.parse(rawText); } catch (_) { cd = {}; }
           if (cr.status === 401) {
             showToast('Incorrect PIN / Password', 'error');
             return;
@@ -3379,7 +3394,9 @@
             showToast(cd.error || `Login failed (HTTP ${cr.status})`, 'error');
             return;
           }
-        } catch (err) {}
+        } catch (err) {
+          console.warn('Cloud login error:', err);
+        }
 
         // Fallback to local storage account if offline
         if (!user) {
@@ -3396,9 +3413,10 @@
           user = localUser;
         }
 
-        writeJson(SESSION_KEY, phone);
+        const resolvedKey = user.email || loginKey;
+        writeJson(SESSION_KEY, resolvedKey);
         const sub = readJson(SUB_STORAGE_KEY, { trialStart: user.trialStart || 0, activeUntil: 0, plan: '', phone: '' });
-        sub.phone = phone;
+        if (phone || user.phone) sub.phone = phone || user.phone;
         if (user.trialStart) sub.trialStart = user.trialStart;
         if (user.activeUntil && user.activeUntil > (sub.activeUntil || 0)) {
           sub.activeUntil = user.activeUntil;
@@ -3451,7 +3469,9 @@
   <script>
     // === APNA BILLS — PLAY STORE & SECURITY PATCH ===
     // Switch to 'PLAY_STORE' before building Google Play .aab so digital PRO checkout does not bypass Play Billing.
-    window.APNA_BILLS_BILLING_MODE = 'DIRECT_APK'; // 'DIRECT_APK' | 'PLAY_STORE'
+    window.APNA_BILLS_BILLING_MODE = 'DIRECT_APK';
+    window.CLOUD_API_URL = 'https://apnabills-app.bikis8031.workers.dev';
+    window.JWT_KEY = 'apnabill_jwt_v1'; // 'DIRECT_APK' | 'PLAY_STORE'
     async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
