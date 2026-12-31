@@ -2406,9 +2406,11 @@
           return { state: 'guest', user: null, sub, daysLeft: 0, expiryText: '' };
         }
 
-        const trialStart = sub.trialStart || user.trialStart || 0;
-        if (!trialStart) {
-          return { state: 'expired', user, sub, daysLeft: 0, expiryText: 'Previous trial used' };
+        let trialStart = sub.trialStart || user.trialStart || (user.createdAt ? new Date(user.createdAt).getTime() : 0) || 0;
+        if (!trialStart || isNaN(trialStart)) {
+          trialStart = now;
+          sub.trialStart = trialStart;
+          saveSub(sub);
         }
         const trialEnd = trialStart + TRIAL_DAYS * 86400000;
         if (trialEnd > now) {
@@ -2431,7 +2433,7 @@
           document.getElementById('openAuthBtn')?.click();
           return false;
         }
-        showToast('Your 5-Day Free Trial has ended. Please recharge to download or print PDF.', 'error');
+        showToast('Your 5-Day Free Trial has ended. Please recharge to save Image, PDF, or Print.', 'error');
         openSubModal();
         return false;
       }
@@ -3417,7 +3419,11 @@
         writeJson(SESSION_KEY, resolvedKey);
         const sub = readJson(SUB_STORAGE_KEY, { trialStart: user.trialStart || 0, activeUntil: 0, plan: '', phone: '' });
         if (phone || user.phone) sub.phone = phone || user.phone;
-        if (user.trialStart) sub.trialStart = user.trialStart;
+        const resolvedTrial = user.trialStart || (user.createdAt ? new Date(user.createdAt).getTime() : 0) || sub.trialStart || Date.now();
+        if (resolvedTrial && !isNaN(resolvedTrial)) {
+          sub.trialStart = resolvedTrial;
+          user.trialStart = resolvedTrial;
+        }
         if (user.activeUntil && user.activeUntil > (sub.activeUntil || 0)) {
           sub.activeUntil = user.activeUntil;
           sub.plan = user.plan || sub.plan;
