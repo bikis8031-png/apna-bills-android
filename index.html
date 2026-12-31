@@ -2803,9 +2803,16 @@
           showToast('Please enter a valid 10-digit mobile number first', 'error');
           return;
         }
+        const token = (() => { try { return localStorage.getItem('apnabill_jwt_v1') || ''; } catch (e) { return ''; } })();
+        if (!token) {
+          showToast('Please login to your account first to recharge', 'error');
+          if (typeof closeAllModals === 'function') closeAllModals();
+          document.getElementById('openAuthBtn')?.click();
+          return;
+        }
         const apiBase = getPayApiBase();
         if (!apiBase) {
-          showToast('Please deploy apnabills-pay Worker & add its URL in Business Settings first', 'error');
+          showToast('Payment server URL not configured', 'error');
           return;
         }
         if (typeof window.Razorpay === 'undefined') {
@@ -2820,45 +2827,60 @@
         payLbl.textContent = 'Creating order...';
 
         try {
-          const orderRes = await fetchWithTimeout(`${apiBase}/create-subscription`, {
+          const idemKey = `ab_${selectedPlan}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+          const orderRes = await fetchWithTimeout(`${apiBase}/api/payments/create-order`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ plan: selectedPlan, phone })
-          });
-          const order = await orderRes.json();
-          if (!orderRes.ok || !order.subscriptionId || !order.keyId) {
-            throw new Error(order.error || 'Could not start Razorpay AutoPay');
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+              'Idempotency-Key': idemKey
+            },
+            body: JSON.stringify({ plan: selectedPlan })
+          }, 15000);
+          const order = await orderRes.json().catch(() => ({}));
+          if (orderRes.status === 401) {
+            throw new Error('Session expired. Please logout and login again.');
+          }
+          if (!orderRes.ok || !order.orderId || !order.keyId) {
+            throw new Error(order.error || 'Could not start Razorpay payment');
           }
 
+          const user = (typeof localStorage !== 'undefined' && JSON.parse(localStorage.getItem('apnabill_accounts_v1') || '{}')[localStorage.getItem('apnabill_current_user_v1') || '']) || {};
           const options = {
             key: order.keyId,
-            subscription_id: order.subscriptionId,
+            amount: order.amount,
+            currency: order.currency || 'INR',
+            order_id: order.orderId,
             name: 'Apna Bills',
-            description: `${order.planLabel} — First offer, then AutoPay`,
-            prefill: { contact: phone },
+            description: `${PLAN_META[selectedPlan].label || selectedPlan} Plan`,
+            prefill: {
+              contact: phone,
+              email: user.email || ''
+            },
             theme: { color: '#4f46e5' },
             handler: async function (response) {
-              payLbl.textContent = 'Verifying AutoPay...';
+              payLbl.textContent = 'Verifying payment...';
               try {
-                const verifyRes = await fetchWithTimeout(`${apiBase}/verify`, {
+                const verifyRes = await fetchWithTimeout(`${apiBase}/api/payments/verify`, {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                  },
                   body: JSON.stringify({
-                    razorpay_subscription_id: response.razorpay_subscription_id,
+                    razorpay_order_id: response.razorpay_order_id,
                     razorpay_payment_id: response.razorpay_payment_id,
-                    razorpay_signature: response.razorpay_signature,
-                    phone,
-                    plan: selectedPlan
+                    razorpay_signature: response.razorpay_signature
                   })
-                });
-                const verified = await verifyRes.json();
-                if (!verifyRes.ok || !verified.verified) {
+                }, 15000);
+                const verified = await verifyRes.json().catch(() => ({}));
+                if (!verifyRes.ok || !verified.ok) {
                   throw new Error(verified.error || 'Payment verification failed');
                 }
                 const sub = loadSub();
                 sub.phone = phone;
-                sub.plan = verified.subscription.plan;
-                sub.activeUntil = verified.subscription.activeUntil;
+                sub.plan = verified.plan || selectedPlan;
+                sub.activeUntil = verified.planExpiresAt ? new Date(verified.planExpiresAt).getTime() : (Date.now() + 30 * 86400000);
                 saveSub(sub);
                 renderSubUI();
                 if (typeof closeAllModals === 'function') closeAllModals();
@@ -2886,28 +2908,12 @@
           });
           rzp.open();
         } catch (err) {
-          showToast(err.message || 'Could not start payment', 'error');
+          showToast(err.message || 'Could not reach payment server', 'error');
           payBtn.disabled = false;
           payLbl.textContent = originalText;
         }
       }
 
-      document.getElementById('openSubscriptionBtn')?.addEventListener('click', () => {
-        const st = getSubStatus();
-        if (st.state === 'guest') {
-          document.getElementById('openAuthBtn')?.click();
-          return;
-        }
-        openSubModal();
-      });
-      document.getElementById('frontRechargeBtn')?.addEventListener('click', openSubModal);
-      document.getElementById('closeSubscriptionModalBtn')?.addEventListener('click', () => {
-        if (typeof closeAllModals === 'function') closeAllModals();
-      });
-      document.querySelectorAll('.sub-plan-card').forEach((card) => {
-        card.addEventListener('click', () => selectPlan(card.getAttribute('data-plan')));
-      });
-      document.getElementById('restoreSubBtn')?.addEventListener('click', restorePlan);
       document.getElementById('payRazorpayBtn')?.addEventListener('click', startRazorpayPayment);
 
       window.apnaBillsCanExportPdf = canExportPdf;
@@ -3672,45 +3678,154 @@
       const LANG_KEY = 'apnabill_lang_v1';
       const JWT_KEY = 'apnabill_jwt_v1';
       const CLOUD_API = 'https://apnabills-app.bikis8031.workers.dev';
-      const I18N = {
-        en: { signUp: 'Sign Up', save: 'Save Settings', privacy: 'Privacy Policy & Data Safety', del: 'Delete Account & All Data', langLabel: 'App Language (India)' },
-        hi: { signUp: 'साइन अप', save: 'सेटिंग्स सेव करें', privacy: 'प्राइवेसी पॉलिसी और डेटा सुरक्षा', del: 'अकाउंट और सारा डेटा डिलीट करें', langLabel: 'ऐप की भाषा (भारत)' },
-        bn: { signUp: 'সাইন আপ', save: 'সেটিংস সেভ করুন', privacy: 'প্রাইভেসি পলিসি ও ডেটা নিরাপত্তা', del: 'অ্যাকাউন্ট ও সব ডেটা ডিলিট করুন', langLabel: 'অ্যাপের ভাষা (ভারত)' },
-        mr: { signUp: 'साइन अप', save: 'सेटिंग्ज सेव्ह करा', privacy: 'गोपनीयता धोरण आणि डेटा सुरक्षा', del: 'खाते आणि सर्व डेटा डिलीट करा', langLabel: 'ॲपची भाषा (भारत)' },
-        ta: { signUp: 'பதிவு செய்', save: 'அமைப்புகளை சேமி', privacy: 'தனியுரிமைக் கொள்கை', del: 'கணக்கு மற்றும் தரவை நீக்கு', langLabel: 'பயன்பாட்டு மொழி (இந்தியா)' },
-        te: { signUp: 'సైన్ అప్', save: 'సెట్టింగ్‌లను సేవ్ చేయి', privacy: 'గోప్యతా విధానం', del: 'ఖాతా & డేటాను తొలగించు', langLabel: 'యాప్ భాష (భారతదేశం)' },
-        gu: { signUp: 'સાઇન અપ', save: 'સેટિંગ્સ સેવ કરો', privacy: 'ગોપનીયતા નીતિ', del: 'એકાઉન્ટ અને બધો ડેટા ડિલીટ કરો', langLabel: 'એપની ભાષા (ભારત)' },
-        kn: { signUp: 'ಸೈನ್ ಅಪ್', save: 'ಸೆಟ್ಟಿಂಗ್ಸ್ ಉಳಿಸಿ', privacy: 'ಗೌಪ್ಯತಾ ನೀತಿ', del: 'ಖಾತೆ ಮತ್ತು ಡೇಟಾ ಅಳಿಸಿ', langLabel: 'ಅಪ್ಲಿಕೇಶನ್ ಭಾಷೆ (ಭಾರತ)' },
-        ml: { signUp: 'സൈൻ അപ്പ്', save: 'സെറ്റിംഗ്സ് സേവ് ചെയ്യുക', privacy: 'സ്വകാര്യതാ നയം', del: 'അക്കൗണ്ടും ഡാറ്റയും ഡിലീറ്റ് ചെയ്യുക', langLabel: 'ആപ്പ് ഭാഷ (ഇന്ത്യ)' },
-        pa: { signUp: 'ਸਾਈਨ ਅੱਪ', save: 'ਸੈਟਿੰਗਾਂ ਸੇਵ ਕਰੋ', privacy: 'ਪ੍ਰਾਈਵੇਸੀ ਪਾਲਿਸੀ', del: 'ਖਾਤਾ ਅਤੇ ਸਾਰਾ ਡਾਟਾ ਮਿਟਾਓ', langLabel: 'ਐਪ ਦੀ ਭਾਸ਼ਾ (ਭਾਰਤ)' }
+
+      // Full-app translation dictionary (10 Indian languages)
+      const DICT = {
+        hi: {
+          'Dashboard': 'डैशबोर्ड', 'Bills': 'बिल', 'Invoices': 'बिल', 'Inventory': 'स्टॉक', 'Parties': 'पार्टी',
+          'Customers': 'ग्राहक', 'Reports': 'रिपोर्ट', 'Settings': 'सेटिंग्स', 'Sign Up': 'साइन अप', 'Login': 'लॉगिन',
+          'Log Out': 'लॉग आउट', 'My Account': 'मेरा अकाउंट', 'Welcome Back': 'फिर से स्वागत है', 'Upgrade Pro': 'प्रो अपग्रेड करें',
+          'Manage Pro Plan': 'प्रो प्लान मैनेज करें', 'Create Bill': 'नया बिल बनाएं', 'New Bill': 'नया बिल', 'Bill': 'बिल',
+          'Total Sales': 'कुल बिक्री', 'Today Sales': 'आज की बिक्री', 'Pending Amount': 'बाकी राशि', 'Total Bills': 'कुल बिल',
+          'Low Stock': 'कम स्टॉक', 'All': 'सभी', 'Paid': 'भुगतान हुआ', 'Pending': 'बाकी', 'Unpaid': 'बाकी', 'Save': 'सेव करें',
+          'Cancel': 'रद्द करें', 'Close': 'बंद करें', 'Delete': 'डिलीट करें', 'Edit': 'बदलें', 'Search': 'खोजें',
+          'Business Profile & UPI': 'बिज़नेस प्रोफाइल और UPI', 'Business Name': 'बिज़नेस का नाम', 'Business Phone': 'बिज़नेस फोन',
+          'Shop Address': 'दुकान का पता', 'Save Settings': 'सेटिंग्स सेव करें', 'App Language (India)': 'ऐप की भाषा (भारत)',
+          'Privacy & Account': 'प्राइवेसी और अकाउंट', 'Privacy Policy & Data Safety': 'प्राइवेसी पॉलिसी और डेटा सुरक्षा',
+          'Delete Account & All Data': 'अकाउंट और सारा डेटा डिलीट करें', 'Full Name': 'पूरा नाम',
+          'Shop / Business Name': 'दुकान / बिज़नेस का नाम', 'Create Your Free ID': 'अपनी फ्री आईडी बनाएं',
+          'Forgot Password?': 'पासवर्ड भूल गए?', 'Reset Password': 'पासवर्ड रीसेट करें', 'Send 6-Digit Reset OTP': '6-अंकों का OTP भेजें',
+          'No Data': 'कोई डेटा नहीं', 'Recent Bills': 'हाल के बिल', 'Recent Invoices': 'हाल के बिल', 'Add Item': 'आइटम जोड़ें',
+          'Add Party': 'पार्टी जोड़ें', 'Export PDF': 'PDF डाउनलोड', 'Print': 'प्रिंट', 'Share': 'शेयर', 'Subtotal': 'उप-योग',
+          'Grand Total': 'कुल राशि', 'Discount': 'छूट', 'Quantity': 'मात्रा', 'Price': 'कीमत', 'Amount': 'राशि', 'Date': 'तारीख'
+        },
+        bn: {
+          'Dashboard': 'ড্যাশবোর্ড', 'Bills': 'বিল', 'Invoices': 'বিল', 'Inventory': 'স্টক', 'Parties': 'পার্টি',
+          'Customers': 'ক্রেতা', 'Reports': 'রিপোর্ট', 'Settings': 'সেটিংস', 'Sign Up': 'সাইন আপ', 'Login': 'লগইন',
+          'Log Out': 'লগ আউট', 'My Account': 'আমার অ্যাকাউন্ট', 'Welcome Back': 'আবার স্বাগতম', 'Upgrade Pro': 'প্রো আপগ্রেড',
+          'Manage Pro Plan': 'প্রো প্ল্যান ম্যানেজ করুন', 'Create Bill': 'নতুন বিল তৈরি', 'New Bill': 'নতুন বিল', 'Bill': 'বিল',
+          'Total Sales': 'মোট বিক্রি', 'Today Sales': 'আজকের বিক্রি', 'Pending Amount': 'বাকি টাকা', 'Total Bills': 'মোট বিল',
+          'Low Stock': 'কম স্টক', 'All': 'সব', 'Paid': 'পরিশোধিত', 'Pending': 'বাকি', 'Unpaid': 'বাকি', 'Save': 'সেভ করুন',
+          'Cancel': 'বাতিল', 'Close': 'বন্ধ', 'Delete': 'ডিলিট', 'Edit': 'এডিট', 'Search': 'খুঁজুন',
+          'Business Profile & UPI': 'বিজনেস প্রোফাইল ও UPI', 'Business Name': 'ব্যবসার নাম', 'Business Phone': 'ব্যবসার ফোন',
+          'Shop Address': 'দোকানের ঠিকানা', 'Save Settings': 'সেটিংস সেভ করুন', 'App Language (India)': 'অ্যাপের ভাষা (ভারত)',
+          'Privacy & Account': 'প্রাইভেসি ও অ্যাকাউন্ট', 'Privacy Policy & Data Safety': 'প্রাইভেসি পলিসি ও ডেটা নিরাপত্তা',
+          'Delete Account & All Data': 'অ্যাকাউন্ট ও সব ডেটা ডিলিট করুন', 'Full Name': 'পুরো নাম',
+          'Shop / Business Name': 'দোকান / ব্যবসার নাম', 'Create Your Free ID': 'ফ্রি আইডি তৈরি করুন',
+          'Forgot Password?': 'পাসওয়ার্ড ভুলে গেছেন?', 'Reset Password': 'পাসওয়ার্ড রিসেট', 'Send 6-Digit Reset OTP': '৬ সংখ্যার OTP পাঠান',
+          'No Data': 'কোনো ডেটা নেই', 'Recent Bills': 'সাম্প্রতিক বিল', 'Recent Invoices': 'সাম্প্রতিক বিল', 'Add Item': 'আইটেম যোগ',
+          'Add Party': 'পার্টি যোগ', 'Export PDF': 'PDF সেভ', 'Print': 'প্রিন্ট', 'Share': 'শেয়ার', 'Subtotal': 'উপ-মোট',
+          'Grand Total': 'মোট টাকা', 'Discount': 'ছাড়', 'Quantity': 'পরিমাণ', 'Price': 'দাম', 'Amount': 'টাকা', 'Date': 'তারিখ'
+        },
+        mr: {
+          'Dashboard': 'डॅशबोर्ड', 'Bills': 'बिले', 'Invoices': 'बिले', 'Inventory': 'स्टॉक', 'Parties': 'पार्ट्या',
+          'Customers': 'ग्राहक', 'Reports': 'अहवाल', 'Settings': 'सेटिंग्ज', 'Sign Up': 'साइन अप', 'Login': 'लॉगिन',
+          'Log Out': 'लॉग आउट', 'My Account': 'माझे खाते', 'Upgrade Pro': 'प्रो अपग्रेड', 'Create Bill': 'नवीन बिल',
+          'Total Sales': 'एकूण विक्री', 'Pending Amount': 'बाकी रक्कम', 'Total Bills': 'एकूण बिले', 'All': 'सर्व', 'Paid': 'भरले',
+          'Pending': 'बाकी', 'Save': 'सेव्ह करा', 'Cancel': 'रद्द करा', 'Close': 'बंद करा', 'Delete': 'डिलीट', 'Search': 'शोधा',
+          'Business Profile & UPI': 'व्यवसाय प्रोफाइल आणि UPI', 'Business Name': 'व्यवसायाचे नाव', 'Shop Address': 'दुकानाचा पत्ता',
+          'Save Settings': 'सेटिंग्ज सेव्ह करा', 'App Language (India)': 'ॲपची भाषा (भारत)',
+          'Privacy Policy & Data Safety': 'गोपनीयता धोरण आणि डेटा सुरक्षा', 'Delete Account & All Data': 'खाते आणि सर्व डेटा डिलीट करा',
+          'Forgot Password?': 'पासवर्ड विसरलात?', 'No Data': 'डेटा नाही', 'Add Item': 'वस्तू जोडा', 'Grand Total': 'एकूण रक्कम'
+        },
+        ta: {
+          'Dashboard': 'முகப்பு', 'Bills': 'பில்கள்', 'Invoices': 'பில்கள்', 'Inventory': 'சரக்கு', 'Parties': 'வாடிக்கையாளர்கள்',
+          'Reports': 'அறிக்கைகள்', 'Settings': 'அமைப்புகள்', 'Sign Up': 'பதிவு செய்', 'Login': 'உள்நுழை', 'Log Out': 'வெளியேறு',
+          'Upgrade Pro': 'புரோ மேம்படுத்து', 'Create Bill': 'புதிய பில்', 'Total Sales': 'மொத்த விற்பனை', 'Pending Amount': 'நிலுவை',
+          'All': 'அனைத்தும்', 'Paid': 'செலுத்தப்பட்டது', 'Pending': 'நிலுவை', 'Save': 'சேமி', 'Cancel': 'ரத்து', 'Close': 'மூடு',
+          'Save Settings': 'அமைப்புகளை சேமி', 'App Language (India)': 'பயன்பாட்டு மொழி (இந்தியா)',
+          'Privacy Policy & Data Safety': 'தனியுரிமைக் கொள்கை', 'Delete Account & All Data': 'கணக்கு மற்றும் தரவை நீக்கு',
+          'Forgot Password?': 'கடவுச்சொல் மறந்ததா?', 'No Data': 'தரவு இல்லை', 'Grand Total': 'மொத்தம்'
+        },
+        te: {
+          'Dashboard': 'డాష్‌బోర్డ్', 'Bills': 'బిల్లులు', 'Invoices': 'బిల్లులు', 'Inventory': 'స్టాక్', 'Parties': 'పార్టీలు',
+          'Reports': 'నివేదికలు', 'Settings': 'సెట్టింగ్‌లు', 'Sign Up': 'సైన్ అప్', 'Login': 'లాగిన్', 'Log Out': 'లాగ్ అవుట్',
+          'Upgrade Pro': 'ప్రో అప్‌గ్రేడ్', 'Create Bill': 'కొత్త బిల్లు', 'Total Sales': 'మొత్తం అమ్మకాలు', 'Pending Amount': 'బాకీ మొత్తం',
+          'All': 'అన్నీ', 'Paid': 'చెల్లించబడింది', 'Pending': 'బాకీ', 'Save': 'సేవ్ చేయి', 'Cancel': 'రద్దు', 'Close': 'మూసివేయి',
+          'Save Settings': 'సెట్టింగ్‌లను సేవ్ చేయి', 'App Language (India)': 'యాప్ భాష (భారతదేశం)',
+          'Privacy Policy & Data Safety': 'గోప్యతా విధానం', 'Delete Account & All Data': 'ఖాతా & డేటాను తొలగించు',
+          'Forgot Password?': 'పాస్‌వర్డ్ మర్చిపోయారా?', 'No Data': 'డేటా లేదు', 'Grand Total': 'మొత్తం'
+        },
+        gu: {
+          'Dashboard': 'ડેશબોર્ડ', 'Bills': 'બિલ', 'Invoices': 'બિલ', 'Inventory': 'સ્ટોક', 'Parties': 'પાર્ટી',
+          'Reports': 'રિપોર્ટ', 'Settings': 'સેટિંગ્સ', 'Sign Up': 'સાઇન અપ', 'Login': 'લોગિન', 'Log Out': 'લોગ આઉટ',
+          'Upgrade Pro': 'પ્રો અપગ્રેડ', 'Create Bill': 'નવું બિલ', 'Total Sales': 'કુલ વેચાણ', 'Pending Amount': 'બાકી રકમ',
+          'All': 'બધા', 'Paid': 'ચૂકવેલ', 'Pending': 'બાકી', 'Save': 'સેવ કરો', 'Cancel': 'રદ કરો', 'Close': 'બંધ',
+          'Save Settings': 'સેટિંગ્સ સેવ કરો', 'App Language (India)': 'એપની ભાષા (ભારત)',
+          'Privacy Policy & Data Safety': 'ગોપનીયતા નીતિ', 'Delete Account & All Data': 'એકાઉન્ટ અને બધો ડેટા ડિલીટ કરો',
+          'Forgot Password?': 'પાસવર્ડ ભૂલી ગયા?', 'No Data': 'કોઈ ડેટા નથી', 'Grand Total': 'કુલ રકમ'
+        },
+        kn: {
+          'Dashboard': 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್', 'Bills': 'ಬಿಲ್‌ಗಳು', 'Invoices': 'ಬಿಲ್‌ಗಳು', 'Inventory': 'ಸ್ಟಾಕ್', 'Parties': 'ಪಾರ್ಟಿಗಳು',
+          'Reports': 'ವರದಿಗಳು', 'Settings': 'ಸೆಟ್ಟಿಂಗ್ಸ್', 'Sign Up': 'ಸೈನ್ ಅಪ್', 'Login': 'ಲಾಗಿನ್', 'Log Out': 'ಲಾಗ್ ಔಟ್',
+          'Upgrade Pro': 'ಪ್ರೋ ಅಪ್‌ಗ್ರೇಡ್', 'Create Bill': 'ಹೊಸ ಬಿಲ್', 'All': 'ಎಲ್ಲಾ', 'Paid': 'ಪಾವತಿಸಲಾಗಿದೆ', 'Pending': 'ಬಾಕಿ',
+          'Save': 'ಉಳಿಸಿ', 'Cancel': 'ರದ್ದು', 'Close': 'ಮುಚ್ಚಿ', 'Save Settings': 'ಸೆಟ್ಟಿಂಗ್ಸ್ ಉಳಿಸಿ',
+          'App Language (India)': 'ಅಪ್ಲಿಕೇಶನ್ ಭಾಷೆ (ಭಾರತ)', 'Privacy Policy & Data Safety': 'ಗೌಪ್ಯತಾ ನೀತಿ',
+          'Delete Account & All Data': 'ಖಾತೆ ಮತ್ತು ಡೇಟಾ ಅಳಿಸಿ', 'Forgot Password?': 'ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿದ್ದೀರಾ?', 'No Data': 'ಡೇಟಾ ಇಲ್ಲ'
+        },
+        ml: {
+          'Dashboard': 'ഡാഷ്‌ബോർഡ്', 'Bills': 'ബില്ലുകൾ', 'Invoices': 'ബില്ലുകൾ', 'Inventory': 'സ്റ്റോക്ക്', 'Parties': 'പാർട്ടികൾ',
+          'Reports': 'റിപ്പോർട്ടുകൾ', 'Settings': 'സെറ്റിംഗ്സ്', 'Sign Up': 'സൈൻ അപ്പ്', 'Login': 'ലോഗിൻ', 'Log Out': 'ലോഗ് ഔട്ട്',
+          'Upgrade Pro': 'പ്രോ അപ്‌ഗ്രേഡ്', 'Create Bill': 'പുതിയ ബിൽ', 'All': 'എല്ലാം', 'Paid': 'അടച്ചു', 'Pending': 'ബാക്കി',
+          'Save': 'സേവ്', 'Cancel': 'റദ്ദാക്കുക', 'Close': 'അടയ്ക്കുക', 'Save Settings': 'സെറ്റിംഗ്സ് സേവ് ചെയ്യുക',
+          'App Language (India)': 'ആപ്പ് ഭാഷ (ഇന്ത്യ)', 'Privacy Policy & Data Safety': 'സ്വകാര്യതാ നയം',
+          'Delete Account & All Data': 'അക്കൗണ്ടും ഡാറ്റയും ഡിലീറ്റ് ചെയ്യുക', 'Forgot Password?': 'പാസ്‌വേഡ് മറന്നോ?', 'No Data': 'ഡാറ്റ ഇല്ല'
+        },
+        pa: {
+          'Dashboard': 'ਡੈਸ਼ਬੋਰਡ', 'Bills': 'ਬਿੱਲ', 'Invoices': 'ਬਿੱਲ', 'Inventory': 'ਸਟਾਕ', 'Parties': 'ਪਾਰਟੀਆਂ',
+          'Reports': 'ਰਿਪੋਰਟਾਂ', 'Settings': 'ਸੈਟਿੰਗਾਂ', 'Sign Up': 'ਸਾਈਨ ਅੱਪ', 'Login': 'ਲਾਗਇਨ', 'Log Out': 'ਲਾਗ ਆਉਟ',
+          'Upgrade Pro': 'ਪ੍ਰੋ ਅੱਪਗ੍ਰੇਡ', 'Create Bill': 'ਨਵਾਂ ਬਿੱਲ', 'All': 'ਸਾਰੇ', 'Paid': 'ਭੁਗਤਾਨ ਹੋਇਆ', 'Pending': 'ਬਾਕੀ',
+          'Save': 'ਸੇਵ ਕਰੋ', 'Cancel': 'ਰੱਦ ਕਰੋ', 'Close': 'ਬੰਦ ਕਰੋ', 'Save Settings': 'ਸੈਟਿੰਗਾਂ ਸੇਵ ਕਰੋ',
+          'App Language (India)': 'ਐਪ ਦੀ ਭਾਸ਼ਾ (ਭਾਰਤ)', 'Privacy Policy & Data Safety': 'ਪ੍ਰਾਈਵੇਸੀ ਪਾਲਿਸੀ',
+          'Delete Account & All Data': 'ਖਾਤਾ ਅਤੇ ਸਾਰਾ ਡਾਟਾ ਮਿਟਾਓ', 'Forgot Password?': 'ਪਾਸਵਰਡ ਭੁੱਲ ਗਏ?', 'No Data': 'ਕੋਈ ਡਾਟਾ ਨਹੀਂ'
+        }
       };
 
+      const origTextMap = new WeakMap();
+      function translateTree(lang) {
+        const table = DICT[lang] || null;
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+          acceptNode(node) {
+            const p = node.parentElement;
+            if (!p) return NodeFilter.FILTER_REJECT;
+            const tag = p.tagName;
+            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'OPTION' || tag === 'NOSCRIPT') return NodeFilter.FILTER_REJECT;
+            return node.nodeValue && node.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+          }
+        });
+        let n;
+        while ((n = walker.nextNode())) {
+          if (!origTextMap.has(n)) origTextMap.set(n, n.nodeValue);
+          const orig = origTextMap.get(n);
+          const trimmed = orig.trim();
+          if (!table) {
+            if (n.nodeValue !== orig) n.nodeValue = orig;
+          } else if (table[trimmed]) {
+            const lead = orig.match(/^\s*/)[0];
+            const trail = orig.match(/\s*$/)[0];
+            n.nodeValue = lead + table[trimmed] + trail;
+          } else if (n.nodeValue !== orig) {
+            n.nodeValue = orig;
+          }
+        }
+      }
+
       function applyLang(code) {
-        const lang = I18N[code] ? code : 'en';
-        const t = I18N[lang];
+        const lang = (code === 'en' || DICT[code]) ? code : 'en';
         try { localStorage.setItem(LANG_KEY, lang); } catch (e) {}
         document.documentElement.lang = lang;
         const sel = document.getElementById('appLangSelect');
         if (sel && sel.value !== lang) sel.value = lang;
-        const ll = document.querySelector('label[for="appLangSelect"]');
-        if (ll) ll.textContent = t.langLabel;
-        const sb = document.querySelector('#businessSettingsForm button[type="submit"]');
-        if (sb) sb.textContent = t.save;
-        const pb = document.querySelector('#openPrivacyPolicyBtn span');
-        if (pb) pb.textContent = t.privacy;
-        const db1 = document.getElementById('settingsDeleteAccountBtn');
-        if (db1) db1.textContent = t.del;
-        const db2 = document.getElementById('authDeleteAccountBtn');
-        if (db2) db2.textContent = t.del;
+        translateTree(lang);
       }
 
       document.getElementById('appLangSelect')?.addEventListener('change', (e) => {
         applyLang(e.target.value);
-        if (typeof showToast === 'function') showToast('Language updated', 'success');
+        if (typeof showToast === 'function') showToast('Language updated across app', 'success');
       });
 
       const savedLang = (() => { try { return localStorage.getItem(LANG_KEY) || 'en'; } catch (e) { return 'en'; } })();
-      applyLang(savedLang);
+      if (savedLang !== 'en') setTimeout(() => applyLang(savedLang), 150);
 
       // Privacy Policy modal
       const privModal = document.getElementById('privacyPolicyModal');
