@@ -2484,7 +2484,7 @@
       }
 
       function selectPlan(planId) {
-        selectedPlan = PLAN_META[planId] ? planId : 'yearly';
+        selectedPlan = PLAN_META[planId] ? planId : 'premium';
         document.querySelectorAll('.sub-plan-card').forEach((card) => {
           const isSelected = card.getAttribute('data-plan') === selectedPlan;
           card.classList.toggle('border-indigo-600', isSelected);
@@ -2914,6 +2914,14 @@
         }
       }
 
+      document.getElementById('openSubscriptionBtn')?.addEventListener('click', openSubModal);
+      document.getElementById('closeSubscriptionModalBtn')?.addEventListener('click', () => {
+        if (typeof closeAllModals === 'function') closeAllModals();
+        else document.getElementById('subscriptionModal')?.classList.add('hidden');
+      });
+      document.querySelectorAll('.sub-plan-card').forEach((card) => {
+        card.addEventListener('click', () => selectPlan(card.getAttribute('data-plan')));
+      });
       document.getElementById('payRazorpayBtn')?.addEventListener('click', startRazorpayPayment);
 
       window.apnaBillsCanExportPdf = canExportPdf;
